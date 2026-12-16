@@ -1,0 +1,18 @@
+dendro-peg
+Copyright 2026 dendrodb contributors
+
+This repository is licensed under the Apache License, Version 2.0 (see LICENSE).
+
+Third-party notice
+------------------
+The grammar rules and keyword lists under `grammar/duckdb-v2.0.1/` are vendored
+from DuckDB v2.0.1 (commit 8d78114e90a53823803660bf821f6073ac87da8c),
+Copyright 2018-2026 Stichting DuckDB Foundation, licensed under the MIT License.
+A copy of the upstream license is provided at
+`grammar/duckdb-v2.0.1/LICENSE-DUCKDB`.  See
+`grammar/duckdb-v2.0.1/PROVENANCE.md` for exact provenance and checksums.
+
+The tokenizer and PEG matching semantics implemented in `runtime/` are ports of
+the corresponding DuckDB v2.0.1 PEG parser sources (also MIT licensed).  They
+are identified as derived works in the source headers; the upstream MIT license
+applies to those portions.
