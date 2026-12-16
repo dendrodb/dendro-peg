@@ -1,4 +1,4 @@
-use dendro_peg_codegen::{generate, BackendKind};
+use dendro_peg_codegen::{generate_with_profile, BackendKind, CodegenProfile};
 use dendro_peg_grammar::{load_vendor_with_overlay_dirs, GrammarError};
 use std::path::PathBuf;
 
@@ -7,16 +7,20 @@ struct Args {
     out: PathBuf,
     overlays: Vec<PathBuf>,
     backend: BackendKind,
+    profile: CodegenProfile,
     check: bool,
     quiet: bool,
 }
 
 fn usage() -> String {
     "usage: dendro-peg-codegen [--grammar DIR] [--out DIR] [--overlay DIR]\n\
-     \x20                        [--backend cpp|rust] [--check] [--quiet]\n\
+     \x20                        [--backend cpp|rust] [--profile duckdb|sqlite]\n\
+     \x20                        [--check] [--quiet]\n\
      --overlay DIR may be repeated (applied in overlay filename order).\n\
      defaults: --grammar grammar/duckdb-v2.0.1 --out generated/duckdb-v2.0.1 --backend cpp\n\
-     CLI-parity regeneration also passes: --overlay grammar/cli-shell --overlay grammar/overlays\n"
+     \x20          --profile duckdb\n\
+     DuckDB CLI-parity regeneration: --overlay grammar/cli-shell\n\
+     SQLite superset regeneration: --overlay grammar/cli-shell --overlay grammar/overlays --profile sqlite\n"
         .to_string()
 }
 
@@ -26,6 +30,7 @@ fn parse_args() -> Result<Args, String> {
         out: PathBuf::from("generated/duckdb-v2.0.1"),
         overlays: Vec::new(),
         backend: BackendKind::Cpp,
+        profile: CodegenProfile::DuckDb,
         check: false,
         quiet: false,
     };
@@ -54,6 +59,11 @@ fn parse_args() -> Result<Args, String> {
                     "rust" => BackendKind::Rust,
                     other => return Err(format!("unknown backend '{}'", other)),
                 };
+            }
+            "--profile" => {
+                let value = it.next().ok_or_else(|| "missing value for --profile".to_string())?;
+                args.profile = CodegenProfile::parse_name(&value)
+                    .ok_or_else(|| format!("unknown profile '{}'", value))?;
             }
             "--check" => args.check = true,
             "--quiet" => args.quiet = true,
@@ -85,7 +95,7 @@ fn run(args: Args) -> Result<(), GrammarError> {
             GrammarError::new(format!("failed to create {}: {}", tmp.display(), e))
         })?;
         let result = (|| -> Result<(), GrammarError> {
-            generate(args.backend, &loaded, &tmp)?;
+            generate_with_profile(args.backend, args.profile, &loaded, &tmp)?;
             let mut mismatches = Vec::new();
             let mut entries: Vec<_> = std::fs::read_dir(&tmp)
                 .map_err(|e| GrammarError::new(e.to_string()))?
@@ -117,7 +127,7 @@ fn run(args: Args) -> Result<(), GrammarError> {
         }
         return Ok(());
     }
-    generate(args.backend, &loaded, &args.out)?;
+    generate_with_profile(args.backend, args.profile, &loaded, &args.out)?;
     if !args.quiet {
         eprintln!("wrote generated files to {}", args.out.display());
     }

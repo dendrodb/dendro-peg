@@ -9,4 +9,4 @@ pub mod cpp;
 pub mod overrides;
 pub mod rust;
 
-pub use backend::{generate, Backend, BackendKind, GeneratedFile};
+pub use backend::{generate, generate_with_profile, Backend, BackendKind, CodegenProfile, GeneratedFile};
