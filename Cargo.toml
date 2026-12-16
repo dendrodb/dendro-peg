@@ -3,6 +3,8 @@ resolver = "2"
 members = [
     "crates/grammar",
     "crates/codegen",
+    "crates/runtime",
+    "crates/parser",
 ]
 
 [workspace.package]

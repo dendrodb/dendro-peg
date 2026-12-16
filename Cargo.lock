@@ -12,3 +12,14 @@ dependencies = [
 [[package]]
 name = "dendro-peg-grammar"
 version = "0.1.0"
+
+[[package]]
+name = "dendro-peg-runtime"
+version = "0.1.0"
+
+[[package]]
+name = "dendro-peg-rust-parser"
+version = "0.1.0"
+dependencies = [
+ "dendro-peg-runtime",
+]
