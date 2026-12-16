@@ -1,0 +1,214 @@
+{
+  "generated_by": "scripts/verify_sqlite_superset.py",
+  "criterion": "SQLite 3.50.4 oracle: syntax-error verdict must be REJECTed; all other verdicts (ok/exec-error) are SQLite-legal and must be ACCEPTed. DuckDB baseline: unmodified DuckDB v2.0.1 CLI 'Parser Error:' classification must match the default duckdb profile with 0 mismatches.",
+  "sqlite": {
+    "cli": "/home/nzinfo/.cache/duckdb-2.0.1/duckdb",
+    "version": "v2.0.1 (Cyanoptera) 8d78114e90"
+  },
+  "corpus": {
+    "dir": "/home/nzinfo/src.db/dendro-db/dendro-parse/tests/corpus"
+  },
+  "smoke": {
+    "file": "/home/nzinfo/src.db/dendro-peg-sqlite/tests/duckdb_feature_smoke.txt",
+    "total": 156
+  },
+  "backends": {
+    "cpp": {
+      "cli": "/home/nzinfo/src.db/dendro-peg-sqlite/build/peg-cli",
+      "profile": "sqlite",
+      "corpus": {
+        "total": 4631,
+        "sqlite_legal_total": 4624,
+        "sqlite_legal_accepted": 4624,
+        "sqlite_legal_rejected": 0,
+        "sqlite_legal_gap": 0,
+        "sqlite_syntax_error_total": 7,
+        "sqlite_syntax_error_rejected": 7,
+        "sqlite_syntax_error_accepted": 0,
+        "by_source": {
+          "compat": {
+            "total": 2234,
+            "sqlite_legal": 2230,
+            "sqlite_legal_accepted": 2230,
+            "sqlite_legal_rejected": 0,
+            "sqlite_syntax_error": 4,
+            "sqlite_syntax_error_rejected": 4,
+            "sqlite_syntax_error_accepted": 0
+          },
+          "regress": {
+            "total": 2397,
+            "sqlite_legal": 2394,
+            "sqlite_legal_accepted": 2394,
+            "sqlite_legal_rejected": 0,
+            "sqlite_syntax_error": 3,
+            "sqlite_syntax_error_rejected": 3,
+            "sqlite_syntax_error_accepted": 0
+          }
+        },
+        "elapsed_seconds": 0.93,
+        "mismatch_details": {
+          "sqlite_legal_rejected": [],
+          "sqlite_syntax_error_accepted": []
+        }
+      },
+      "smoke": {
+        "total": 156,
+        "accepted": 156,
+        "rejected": 0,
+        "mismatches": 0,
+        "elapsed_seconds": 0.04,
+        "rejection_details": []
+      }
+    },
+    "rust": {
+      "cli": "/home/nzinfo/src.db/dendro-peg-sqlite/build/peg-cli-rust",
+      "profile": "sqlite",
+      "corpus": {
+        "total": 4631,
+        "sqlite_legal_total": 4624,
+        "sqlite_legal_accepted": 4624,
+        "sqlite_legal_rejected": 0,
+        "sqlite_legal_gap": 0,
+        "sqlite_syntax_error_total": 7,
+        "sqlite_syntax_error_rejected": 7,
+        "sqlite_syntax_error_accepted": 0,
+        "by_source": {
+          "compat": {
+            "total": 2234,
+            "sqlite_legal": 2230,
+            "sqlite_legal_accepted": 2230,
+            "sqlite_legal_rejected": 0,
+            "sqlite_syntax_error": 4,
+            "sqlite_syntax_error_rejected": 4,
+            "sqlite_syntax_error_accepted": 0
+          },
+          "regress": {
+            "total": 2397,
+            "sqlite_legal": 2394,
+            "sqlite_legal_accepted": 2394,
+            "sqlite_legal_rejected": 0,
+            "sqlite_syntax_error": 3,
+            "sqlite_syntax_error_rejected": 3,
+            "sqlite_syntax_error_accepted": 0
+          }
+        },
+        "elapsed_seconds": 0.93,
+        "mismatch_details": {
+          "sqlite_legal_rejected": [],
+          "sqlite_syntax_error_accepted": []
+        }
+      },
+      "smoke": {
+        "total": 156,
+        "accepted": 156,
+        "rejected": 0,
+        "mismatches": 0,
+        "elapsed_seconds": 0.04,
+        "rejection_details": []
+      }
+    }
+  },
+  "cross_backend_parity": {
+    "checked": 4787,
+    "mismatches": 0,
+    "details": []
+  },
+  "duckdb_baseline": {
+    "corpus": {
+      "cpp": {
+        "total": 4628,
+        "duckdb_parser_rejected": 789,
+        "duckdb_accepted": 3839,
+        "dendro_parse_errors": 789,
+        "dendro_accepted": 3839,
+        "mismatches": 0,
+        "elapsed_seconds": 34.31,
+        "mismatch_details": []
+      },
+      "rust": {
+        "total": 4628,
+        "duckdb_parser_rejected": 789,
+        "duckdb_accepted": 3839,
+        "dendro_parse_errors": 789,
+        "dendro_accepted": 3839,
+        "mismatches": 0,
+        "elapsed_seconds": 34.31,
+        "mismatch_details": []
+      }
+    },
+    "smoke": {
+      "cpp": {
+        "total": 156,
+        "duckdb_parser_rejected": 0,
+        "duckdb_accepted": 156,
+        "dendro_parse_errors": 0,
+        "dendro_accepted": 156,
+        "mismatches": 0,
+        "elapsed_seconds": 34.31,
+        "mismatch_details": []
+      },
+      "rust": {
+        "total": 156,
+        "duckdb_parser_rejected": 0,
+        "duckdb_accepted": 156,
+        "dendro_parse_errors": 0,
+        "dendro_accepted": 156,
+        "mismatches": 0,
+        "elapsed_seconds": 34.31,
+        "mismatch_details": []
+      }
+    },
+    "duckdb_parser_rejected_total": 789,
+    "duckdb_rejected_sqlite_legal_accepted": 785,
+    "duckdb_rejected_sqlite_legal_rejected": 0,
+    "duckdb_rejected_sqlite_syntax_error_rejected": 4,
+    "duckdb_rejected_sqlite_syntax_error_accepted": 0,
+    "duckdb_rejected_sqlite_legal_total": 785,
+    "duckdb_parser_accepted_total": 3839,
+    "duckdb_accepted_accepted_by_sqlite": 3839,
+    "duckdb_accepted_rejected_by_sqlite": 0,
+    "duckdb_legal_gap_after_sqlite_profile": 0,
+    "duckdb": {
+      "cli": "/home/nzinfo/.cache/duckdb-2.0.1/duckdb",
+      "version": "v2.0.1 (Cyanoptera) 8d78114e90"
+    },
+    "fidelity_corpus_total": 4628,
+    "fidelity_smoke_total": 156
+  },
+  "targets": {
+    "sqlite_legal_total": 4624,
+    "sqlite_legal_accepted_required": 4624,
+    "sqlite_legal_gap_required": 0,
+    "sqlite_syntax_error_total": 7,
+    "sqlite_syntax_error_rejected_required": 7,
+    "duckdb_smoke_accepted_required": 156,
+    "duckdb_baseline_mismatches_required": 0,
+    "duckdb_rejected_rows_before": 789,
+    "duckdb_parser_accepted_rows_before": 3839,
+    "duckdb_rejected_sqlite_legal_total": 785,
+    "duckdb_rejected_sqlite_legal_gap_after": 0
+  },
+  "result": {
+    "sqlite_legal_accepted": {
+      "cpp": 4624,
+      "rust": 4624
+    },
+    "sqlite_legal_gap": {
+      "cpp": 0,
+      "rust": 0
+    },
+    "sqlite_syntax_error_rejected": {
+      "cpp": 7,
+      "rust": 7
+    },
+    "duckdb_smoke_accepted": {
+      "cpp": 156,
+      "rust": 156
+    },
+    "duckdb_baseline_mismatches": {
+      "cpp": 0,
+      "rust": 0
+    },
+    "cross_backend_verbose_mismatches": 0
+  }
+}

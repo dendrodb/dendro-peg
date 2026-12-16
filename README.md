@@ -2,54 +2,78 @@
 
 Faithful reimplementation of DuckDB v2.0.1's PEG parser mechanism in Rust
 (grammar compiler / codegen) with generated C++17 and Rust parser backends and
-matching runtimes, built to validate 1:1 parser behavior against unmodified
-DuckDB v2.0.1 while leaving a clean path to a SQLite-compatible dialect.
+matching runtimes.  The repository provides two compile-time profiles built
+from the same pristine upstream grammar and shared IR/codegen pipeline:
 
-- Upstream grammar: DuckDB v2.0.1 (`8d78114e90a53823803660bf821f6073ac87da8c`),
-  vendored pristine under `grammar/duckdb-v2.0.1/` with MIT license/provenance.
-- Generated parsers (same grammar IR + overlay pipeline, two backends):
-  - C++17: `generated/duckdb-v2.0.1/` + shared runtime `runtime/`.
-  - Rust: `generated-rust/duckdb-v2.0.1/` + safe Rust runtime `crates/runtime`
-    and compiled parser crate `crates/parser` (`include!` of the generated file).
-- No runtime `.gram` reading, no hand-written SQL recognition subset.
-- Rust workspace: `crates/grammar` (DuckDB PEGParser port, validations, keyword
-  maps/literal table, overlays, macro expansion), `crates/codegen` (`Backend`
-  trait; C++ and Rust backends), `crates/runtime` (pure-std Rust runtime port),
-  `crates/parser` (generated Rust parser + `peg-cli-rust`).
+- **duckdb** (CLI parity): pristine DuckDB v2.0.1 grammar + the CLI shell
+  grammar extension; 0 differences against the unmodified DuckDB v2.0.1 CLI.
+- **sqlite** (superset): duckdb profile + explicit SQLite grammar overlays
+  (`grammar/overlays/sqlite-*.overlay`), a profile-gated lexer extension
+  (bracket-quoted identifiers), and profile-gated parser-stage semantic
+  policies.  Accepts both DuckDB SQL and all SQLite 3.50.4 legal SQL in the
+  verification corpus.
 
-## Status (Phase 1 + Phase 2)
+Upstream grammar: DuckDB v2.0.1 (`8d78114e90a53823803660bf821f6073ac87da8c`),
+vendored pristine under `grammar/duckdb-v2.0.1/` with MIT license/provenance.
+No runtime `.gram` reading and no hand-written SQL recognition subset exist in
+either runtime.
+
+## Generated parsers and profiles
+
+| Profile | Grammar inputs | C++17 artifact (shared `runtime/`) | Rust artifact (`crates/runtime` + `crates/parser`) |
+|---|---|---|---|
+| `duckdb` (default) | vendor + `grammar/cli-shell` | `generated/duckdb-v2.0.1/` | `generated-rust/duckdb-v2.0.1/` |
+| `sqlite` | vendor + `grammar/cli-shell` + `grammar/overlays/sqlite-*.overlay` | `generated/duckdb-v2.0.1-sqlite/` | `generated-rust/duckdb-v2.0.1-sqlite/` |
+
+The generated parsers embed all compiled rules/literal tables.  Profiles are
+selected at compile time by `dendro-peg-codegen --profile duckdb|sqlite`; the
+profile hook in the generated wrapper only selects the profile-gated lexer /
+parser-stage runtime configuration (`PROFILE_CONFIGS` in `crates/runtime` and
+`ProfileConfig` in `runtime/include/dendro_peg/runtime.hpp`).  SQLite overlays
+are never loaded by the duckdb profile.
+
+`build/peg-cli` and `build/peg-cli-rust` link both profiles and accept
+`--profile duckdb|sqlite` (default `duckdb`), e.g.:
+
+```bash
+./build/peg-cli --profile sqlite --query "CREATE TABLE t (a INTEGER) STRICT"
+./build/peg-cli-rust --profile sqlite --stdin < /path/to/sqlite.sql
+```
+
+## Status (Phase 1 + Phase 2 + SQLite superset profile)
 
 | Item | Result |
 |---|---|
 | Pristine combined grammar | Byte-identical to DuckDB v2.0.1 `inlined_grammar.gram` (78849 bytes / 2461 lines) |
-| SQLite corpus fidelity (4628 statements: 2234 compat + 2394 SQLite-legal regress), **C++ backend** | **0 differences** vs unmodified DuckDB v2.0.1 CLI accept / `Parser Error:` classification (789 rejects each: 382 compat + 407 regress) |
-| SQLite corpus fidelity (4628 statements), **Rust backend** | **0 differences** vs unmodified DuckDB v2.0.1 CLI accept / `Parser Error:` classification (789 rejects each: 382 compat + 407 regress) |
-| DuckDB feature smoke (`tests/duckdb_feature_smoke.txt`, 156 statements incl. PIVOT, QUALIFY, FROM-first, star modifiers, lambdas/named args, COPY/EXPORT, windows, etc.) | **0 differences** for both C++ and Rust backends (all 156 accepted by both and by DuckDB) |
-| Parser error split on SQLite corpus | 286 PEG syntax errors + 503 parser-stage semantic `ParserException`s; 3839 parser-accepted (3094 later Catalog/Binder/etc. errors, 745 no error) |
-| C++ generation/build tests | `cargo test` compiles generated C++ with g++, runs edge cases; `scripts/regen.sh --check` reproduces committed artifacts |
-| Rust backend/runtime | Generates Rust rule functions/tables from the same IR/overrides; safe Rust runtime ports normalize/tokenizer/matchers/engine/checks; `cargo test --offline` compiles and executes generated Rust parser; 0 accept/reject and verbose-message differences vs the C++ runtime on the full corpus + smoke |
-| SQLite overlay / AST transformer | Not implemented yet (designed in ADR/architecture) |
+| DuckDB baseline fidelity (4628 corpus: compat 2234 + regress legal 2394), C++ & Rust | **0 mismatches** vs unmodified DuckDB v2.0.1 CLI (`reports/fidelity_4628.json`, `reports/fidelity_4628_rust.json`); 789 rejects each |
+| DuckDB feature smoke (156 statements) | **0 mismatches** for both backends (all 156 accepted) |
+| SQLite superset profile, C++ & Rust (`sqlite` profile) | SQLite legal **4624/4624 accepted** (legal gap **0**); SQLite syntax-error **7/7 rejected**; DuckDB smoke **156/156 accepted**; DuckDB baseline **0 mismatches** |
+| Baseline gap resolution (789 DuckDB parser rejects on 4628) | All 785 SQLite-legal rows accepted; the 4 SQLite syntax-error rows remain rejected; residual SQLite-legal gap **0** |
+| SQLite profile parity | C++ vs Rust verbose output identical on all 4631 corpus + 156 smoke rows (0 mismatches) |
+| Generated artifacts / determinism | `scripts/regen.sh --check` verifies all four generated trees byte-for-byte (duckdb/sqlite × C++/Rust) |
+| Tests | `cargo test --offline` covers grammar, overlays/profile isolation, runtime tokenizer/matchers/checks, generated Rust parser, compiled C++ parser (g++), grammar acceptance families, 7 SQLite syntax-error negatives and corpus/smoke gates |
 
 Reports:
-- `reports/fidelity_4628.json` — generated C++ parser vs DuckDB CLI on 4628 corpus + 156 smoke.
-- `reports/fidelity_4628_rust.json` — generated Rust parser vs DuckDB CLI on 4628 corpus + 156 smoke (0 mismatches).
-- `reports/duckdb_sqlite_diff.json` + `docs/DUCKDB-SQLITE-DIFF.md` — DuckDB vs SQLite legal SQL gap classification and priorities.
+- `reports/fidelity_4628.json` — generated C++ duckdb parser vs DuckDB CLI on 4628 corpus + 156 smoke (0 mismatches).
+- `reports/fidelity_4628_rust.json` — generated Rust duckdb parser vs DuckDB CLI on 4628 corpus + 156 smoke (0 mismatches).
+- `reports/sqlite_superset_4628.json` — combined SQLite superset report (both backends, SQLite corpus/oracle, smoke, DuckDB baseline + gap resolution, cross-backend parity).
+- `reports/sqlite_superset_cpp.json`, `reports/sqlite_superset_rust.json` — per-backend SQLite superset reports.
+- `reports/duckdb_sqlite_diff.json` + `docs/DUCKDB-SQLITE-DIFF.md` — baseline DuckDB vs SQLite legal SQL gap classification/priorities (before overlays).
+- `docs/SQLITE-SUPERSET.md` — SQLite profile scope, overlay/lexer/checks inventory, ambiguity/deviations and reproduction.
 - `docs/ADR-grammar-rule-compat.md` — pristine vendor / overlay / dialect / dual-oracle compatibility design.
-- `docs/ARCHITECTURE.md` — pipeline, runtimes, codegen backend abstraction, Rust backend/runtime, roadmap.
-- `docs/DEVIATIONS.md` — Phase 2 implementation notes and any known deviations/non-deviations.
+- `docs/ARCHITECTURE.md` — pipeline, runtimes, codegen backend abstraction, profiles, roadmap.
+- `docs/DEVIATIONS.md` — implementation notes and known deviations.
 
 ### CLI shell extension note
 
 The unmodified DuckDB v2.0.1 CLI always runs `CALL add_grammar_extension('shell')`
 (`tools/shell/shell_grammar_extension.cpp`), which appends
 `ExpressionStatement <- List(ExpressionAlias)` to `Statement`. To align with the
-untouched CLI oracle, the default `scripts/regen.sh` applies that grammar
-extension as an explicit, separate overlay from `grammar/cli-shell/` (rules are
-still compiled by the same grammar compiler/codegen) and reproduces its two
-parser-stage checks. Omitting `--overlay grammar/cli-shell` generates the
-pristine DuckDB library PEG grammar; the pristine build also has **0 differences**
-on the 4628 corpus (bare expression statements simply are not part of that
-language).
+untouched CLI oracle, the `duckdb` profile applies that grammar extension as an
+explicit, separate overlay from `grammar/cli-shell/` (rules are still compiled
+by the same grammar compiler/codegen) and reproduces its two parser-stage
+checks. Omitting `--overlay grammar/cli-shell` generates the pristine DuckDB
+library PEG grammar.
 
 ## Quick start
 
@@ -60,31 +84,35 @@ Python 3 (scripts only). DuckDB CLI is needed only as the verification oracle
 is checked out as a worktree).
 
 ```bash
-# Regenerate committed C++ and Rust parsers from vendor + cli-shell overlay
-# (--check verifies both generated/ and generated-rust/ byte-for-byte, offline)
+# Regenerate committed C++ and Rust parsers for both profiles
+# (--check verifies generated/, generated-rust/ for duckdb and sqlite byte-for-byte)
 ./scripts/regen.sh --check
 
-# Build standalone parser drivers (build/peg-cli and build/peg-cli-rust)
+# Build standalone parser drivers (build/peg-cli and build/peg-cli-rust;
+# both support --profile duckdb|sqlite)
 ./scripts/build_cpp.sh
 ./scripts/build_rust.sh
 
-# Parse a query or a batch (one query per line -> ACCEPT / PARSE_ERROR)
+# Parse with the default duckdb profile or the sqlite superset profile
 ./build/peg-cli --query "SELECT * FROM t PIVOT (sum(x) FOR x IN ('a','b'))"
-./build/peg-cli-rust --query "SELECT * FROM t PIVOT (sum(x) FOR x IN ('a','b'))"
+./build/peg-cli --profile sqlite --query "CREATE TABLE t (id INTEGER PRIMARY KEY AUTOINCREMENT) STRICT"
+./build/peg-cli-rust --profile sqlite --query "PRAGMA foreign_keys = ON"
 printf "SELECT 1\nSELEC 1\n" | ./build/peg-cli --stdin
-printf "SELECT 1\nSELEC 1\n" | ./build/peg-cli-rust --stdin
+printf "SELECT 1\nSELEC 1\n" | ./build/peg-cli-rust --profile sqlite --stdin
 ./build/peg-cli-rust --stdin-verbose
 
 # Tests: grammar/codegen/runtime/parser unit + integration, compiles generated
 # C++ with g++ and compiled generated Rust via crates/parser
 bash -c 'ulimit -v 8388608; CARGO_BUILD_JOBS=1 cargo test --offline'
 
-# Full fidelity check vs DuckDB CLI (4628 corpus + 156 smoke; ~35-50s with --jobs 12)
-python3 -I scripts/verify_fidelity.py --backend cpp --jobs 12   # reports/fidelity_4628.json
-python3 -I scripts/verify_fidelity.py --backend rust --jobs 12  # reports/fidelity_4628_rust.json
-python3 -I scripts/verify_fidelity.py --backend both --jobs 12  # both, one oracle pass
+# DuckDB baseline fidelity vs DuckDB CLI (4628 corpus + 156 smoke)
+python3 -I scripts/verify_fidelity.py --backend both --jobs 12
 
-# Reproduce DuckDB vs SQLite gap report (calls DuckDB CLI; ~35s with --jobs 12)
+# SQLite superset verification (SQLite corpus + smoke + DuckDB baseline,
+# C++ and Rust, cross-backend parity) -> reports/sqlite_superset_*.json
+python3 -I scripts/verify_sqlite_superset.py --jobs 12
+
+# Reproduce the pre-overlay DuckDB vs SQLite gap report (calls DuckDB CLI)
 python3 -I scripts/duckdb_sqlite_diff.py --jobs 12
 ```
 
@@ -98,35 +126,39 @@ cached CLI/corpus paths by default and accept explicit `--corpus-dir` /
 ```
 Cargo.toml, Cargo.lock
 crates/grammar/                 Rust grammar loader/parser/validator/keyword/literal/overlay/IR
-crates/codegen/                 Backend trait, C++ backend (cpp.rs), Rust backend (rust.rs), CLI, tests
-crates/runtime/                 Safe Rust runtime: types, normalize, tokenizer, matchers, engine, checks
-crates/parser/                  Compiled generated Rust parser (`include!`) + peg-cli-rust binary + tests
-runtime/include/dendro_peg/     C++ runtime header (tokenizer, matcher/engine API, parse tree)
+crates/codegen/                 Backend trait, C++ backend (cpp.rs), Rust backend (rust.rs), profile API, CLI
+crates/runtime/                 Safe Rust runtime: types/profile config, normalize, tokenizer, matchers, engine, checks
+crates/parser/                  Compiled generated Rust parsers (duckdb + sqlite modules) + peg-cli-rust
+runtime/include/dendro_peg/     C++ runtime header (profile config, tokenizer, matcher/engine API, parse tree)
 runtime/src/                    C++ tokenizer, normalize, matchers, engine, parser-stage checks
-cpp/peg_cli.cpp                 minimal C++ parser CLI (--query/--stdin/--stdin-verbose)
+cpp/peg_cli.cpp                 minimal dual-profile C++ parser CLI (--profile/--query/--stdin/--stdin-verbose)
 grammar/duckdb-v2.0.1/          Pristine vendored .gram/.list + LICENSE-DUCKDB + PROVENANCE/MANIFEST
 grammar/cli-shell/              explicit overlay reproducing DuckDB CLI ShellGrammarExtension
-grammar/overlays/               reserved for future SQLite compatibility overlays
-generated/duckdb-v2.0.1/        committed generated C++ parser + inlined_grammar.gram (auditable)
-generated-rust/duckdb-v2.0.1/   committed generated Rust parser module + inlined_grammar.gram (auditable)
-scripts/regen.sh                deterministic C++ + Rust codegen; --check verifies both generated trees
-scripts/build_cpp.sh            g++ build of build/peg-cli
-scripts/build_rust.sh           cargo release build of build/peg-cli-rust
-scripts/verify_fidelity.py      generated C++/Rust parser vs DuckDB CLI on 4628 corpus + feature smoke
-scripts/duckdb_sqlite_diff.py   DuckDB CLI gap classification vs SQLite legal corpus -> JSON + docs
+grammar/overlays/               SQLite superset overlays (sqlite-*.overlay, applied only to sqlite profile)
+generated/duckdb-v2.0.1/        committed generated C++ duckdb parser + inlined_grammar.gram
+generated/duckdb-v2.0.1-sqlite/ committed generated C++ sqlite parser + inlined_grammar.gram
+generated-rust/duckdb-v2.0.1/   committed generated Rust duckdb parser + inlined_grammar.gram
+generated-rust/duckdb-v2.0.1-sqlite/ committed generated Rust sqlite parser + inlined_grammar.gram
+scripts/regen.sh                deterministic C++ + Rust codegen for both profiles; --check verifies all
+scripts/build_cpp.sh            g++ build of build/peg-cli (dual-profile)
+scripts/build_rust.sh           cargo release build of build/peg-cli-rust (dual-profile)
+scripts/verify_fidelity.py      duckdb profile vs DuckDB CLI on 4628 corpus + feature smoke
+scripts/verify_sqlite_superset.py sqlite profile + baseline verification -> sqlite_superset_* reports
+scripts/duckdb_sqlite_diff.py   baseline DuckDB CLI gap classification vs SQLite legal corpus -> JSON + docs
 tests/duckdb_feature_smoke.txt  156 DuckDB-enhanced SQL syntax smoke statements
-docs/, reports/                 ADR, architecture, deviations, generated reports
+tests/sqlite_superset_smoke.txt SQLite superset profile smoke (45 corpus-verified rows)
+docs/, reports/                 ADR, architecture, SQLite superset notes, deviations, generated reports
 ```
 
 ## Scope and non-goals
 
-In scope (Phase 1 + Phase 2): PEG grammar parsing/validation/IR, C++ and Rust
-codegen backends sharing the same IR/tables, compiling runtimes with
-DuckDB v2.0.1 CLI-parity tokenizer/matcher/parser-stage checks, full corpus and
-feature smoke 1:1 verification for both backends, SQLite gap report,
-compatibility ADR, overlay mechanism (with CLI shell extension applied).
+In scope: PEG grammar parsing/validation/IR, C++ and Rust codegen backends
+sharing the same IR/tables, compiling runtimes with DuckDB v2.0.1 CLI-parity
+semantics, DuckDB CLI-parity and SQLite superset profiles (overlays, lexer
+profile, parser-stage policies), full corpus/smoke verification for both
+backends, deterministic regeneration, and dual-oracle reports.
 
 Out of scope so far: DuckDB AST/SQLStatement transformer output (only
-recognition + parser-stage validation), SQL execution/binding, actual SQLite
-overlay implementation or runtime dialect selection, full DuckDB repository
-vendoring.
+recognition + parser-stage validation), SQL execution/binding, AST transform
+for SQLite (parse-only superset; no SQLite AST/affinity mapping yet), full
+DuckDB repository vendoring.

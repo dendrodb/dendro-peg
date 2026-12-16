@@ -6,8 +6,8 @@
     "version": "v2.0.1 (Cyanoptera) 8d78114e90"
   },
   "dendro_peg": {
-    "cli": "/home/nzinfo/src.db/dendro-peg-rust/build/peg-cli-rust",
-    "grammar": "DuckDB v2.0.1 vendor grammar + grammar/cli-shell overlay (ShellGrammarExtension; CLI parity) + empty grammar/overlays"
+    "cli": "/home/nzinfo/src.db/dendro-peg-sqlite/build/peg-cli-rust",
+    "grammar": "DuckDB v2.0.1 vendor grammar + grammar/cli-shell overlay (ShellGrammarExtension; CLI parity); grammar/overlays SQLite overlays are profile-isolated and not applied to duckdb profile"
   },
   "corpus": {
     "dir": "/home/nzinfo/src.db/dendro-db/dendro-parse/tests/corpus",
@@ -18,7 +18,7 @@
     "dendro_peg_parse_errors": 789,
     "dendro_peg_accepted": 3839,
     "mismatches": 0,
-    "elapsed_seconds": 34.77,
+    "elapsed_seconds": 35.9,
     "by_source": {
       "compat": {
         "total": 2234,
@@ -36,7 +36,7 @@
   },
   "corpus_mismatch_details": [],
   "smoke": {
-    "file": "/home/nzinfo/src.db/dendro-peg-rust/tests/duckdb_feature_smoke.txt",
+    "file": "/home/nzinfo/src.db/dendro-peg-sqlite/tests/duckdb_feature_smoke.txt",
     "label": "smoke",
     "total": 156,
     "duckdb_parser_rejected": 0,
@@ -44,7 +44,7 @@
     "dendro_peg_parse_errors": 0,
     "dendro_peg_accepted": 156,
     "mismatches": 0,
-    "elapsed_seconds": 1.24,
+    "elapsed_seconds": 1.49,
     "by_source": {
       "smoke": {
         "total": 156,
