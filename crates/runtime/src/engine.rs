@@ -5,7 +5,8 @@ use crate::matchers::MatchState;
 use crate::normalize::normalize_sql_bytes;
 use crate::tokenizer::tokenize_sql_with_profile;
 use crate::types::{
-    DialectProfile, GrammarSpec, Node, NodeId, NodeKind, ParseOutcome, RootMatcher, Token,
+    DialectProfile, GrammarSpec, Node, NodeId, NodeKind, ParseOutcome, ParseTree, RootMatcher,
+    Token,
 };
 use std::collections::HashSet;
 
@@ -70,30 +71,66 @@ pub fn parse_bytes_with_profile(
     grammar_name: &str,
     profile: DialectProfile,
 ) -> ParseOutcome {
+    match parse_tree_inner(spec, sql, root, grammar_name, profile) {
+        Ok(_) => ParseOutcome::accepted(),
+        Err(outcome) => outcome,
+    }
+}
+
+/// Default-profile full-tree variant (DuckDB CLI-parity profile).
+pub fn parse_tree_bytes(
+    spec: &GrammarSpec,
+    sql: &[u8],
+    root: RootMatcher,
+    grammar_name: &str,
+) -> Result<ParseTree, ParseOutcome> {
+    parse_tree_bytes_with_profile(spec, sql, root, grammar_name, DialectProfile::DuckDb)
+}
+
+/// Full-tree variant of [`parse_bytes_with_profile`]: returns the normalized
+/// SQL, token stream and PEG node pool on success (same acceptance/error
+/// semantics as `parse_bytes_with_profile`).
+pub fn parse_tree_bytes_with_profile(
+    spec: &GrammarSpec,
+    sql: &[u8],
+    root: RootMatcher,
+    grammar_name: &str,
+    profile: DialectProfile,
+) -> Result<ParseTree, ParseOutcome> {
+    parse_tree_inner(spec, sql, root, grammar_name, profile)
+}
+
+fn parse_tree_inner(
+    spec: &GrammarSpec,
+    sql: &[u8],
+    root: RootMatcher,
+    grammar_name: &str,
+    profile: DialectProfile,
+) -> Result<ParseTree, ParseOutcome> {
     let _ = grammar_name;
     let normalized = match normalize_sql_bytes(sql) {
         Ok(normalized) => normalized,
-        Err(e) => return ParseOutcome::rejected(e.message, e.syntax_error, Some(e.offset)),
+        Err(e) => return Err(ParseOutcome::rejected(e.message, e.syntax_error, Some(e.offset))),
     };
     let normalized_str = match String::from_utf8(normalized) {
         Ok(text) => text,
         Err(e) => {
-            return ParseOutcome::rejected(
+            return Err(ParseOutcome::rejected(
                 "Invalid UTF-8 in query (invalid unicode)",
                 false,
                 Some(e.utf8_error().valid_up_to()),
-            );
+            ));
         }
     };
     let tokens = match tokenize_sql_with_profile(&normalized_str, spec, profile) {
         Ok(tokens) => tokens,
-        Err(e) => return ParseOutcome::rejected(e.message, e.syntax_error, Some(e.offset)),
+        Err(e) => return Err(ParseOutcome::rejected(e.message, e.syntax_error, Some(e.offset))),
     };
     let mut state = MatchState::new_with_profile(spec, &tokens, profile);
     let root_result = root(&mut state);
     let root_node = match root_result {
         Ok(node) => node,
-        Err(e) => return ParseOutcome::rejected(e.message, e.syntax_error, Some(e.offset)),
+        Err(e) => return Err(ParseOutcome::rejected(e.message, e.syntax_error, Some(e.offset))),
     };
     let root_node = match root_node {
         Some(node) => node,
@@ -102,7 +139,7 @@ pub fn parse_bytes_with_profile(
                 .get(state.furthest)
                 .map(|t| t.offset)
                 .unwrap_or(normalized_str.len());
-            return ParseOutcome::rejected("syntax error", true, Some(offset));
+            return Err(ParseOutcome::rejected("syntax error", true, Some(offset)));
         }
     };
     if state.pos != tokens.len() {
@@ -110,7 +147,7 @@ pub fn parse_bytes_with_profile(
             .get(state.pos)
             .map(|t| t.offset)
             .unwrap_or(normalized_str.len());
-        return ParseOutcome::rejected("syntax error", true, Some(offset));
+        return Err(ParseOutcome::rejected("syntax error", true, Some(offset)));
     }
     let mut semantic_error = String::new();
     if !validate_semantics_with_profile(
@@ -121,9 +158,15 @@ pub fn parse_bytes_with_profile(
         &mut semantic_error,
         profile,
     ) {
-        return ParseOutcome::rejected(semantic_error, true, None);
+        return Err(ParseOutcome::rejected(semantic_error, true, None));
     }
-    ParseOutcome::accepted()
+    let nodes = state.pool;
+    Ok(ParseTree {
+        normalized_sql: normalized_str,
+        tokens,
+        nodes,
+        root: root_node,
+    })
 }
 
 pub fn node_first_token<'a>(

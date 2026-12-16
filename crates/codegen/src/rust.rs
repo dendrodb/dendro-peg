@@ -395,11 +395,15 @@ impl Backend for RustBackend {
         match profile {
             CodegenProfile::DuckDb => {
                 out.push_str("pub fn parse_sql_bytes(sql: &[u8]) -> ParseOutcome {\n    parse_bytes(&K_GRAMMAR_SPEC, sql, match_Program, \"duckdb-v2.0.1\")\n}\n\n");
-                out.push_str("pub fn parse_sql(sql: &str) -> ParseOutcome {\n    parse(&K_GRAMMAR_SPEC, sql, match_Program, \"duckdb-v2.0.1\")\n}\n");
+                out.push_str("pub fn parse_sql(sql: &str) -> ParseOutcome {\n    parse(&K_GRAMMAR_SPEC, sql, match_Program, \"duckdb-v2.0.1\")\n}\n\n");
+                out.push_str("pub fn parse_sql_tree_bytes(sql: &[u8]) -> Result<dendro_peg_runtime::ParseTree, ParseOutcome> {\n    dendro_peg_runtime::parse_tree_bytes(&K_GRAMMAR_SPEC, sql, match_Program, \"duckdb-v2.0.1\")\n}\n\n");
+                out.push_str("pub fn parse_sql_tree(sql: &str) -> Result<dendro_peg_runtime::ParseTree, ParseOutcome> {\n    parse_sql_tree_bytes(sql.as_bytes())\n}\n");
             }
             CodegenProfile::Sqlite => {
                 out.push_str("pub fn parse_sql_bytes(sql: &[u8]) -> ParseOutcome {\n    dendro_peg_runtime::parse_bytes_with_profile(&K_GRAMMAR_SPEC, sql, match_Program, \"duckdb-v2.0.1-sqlite\", dendro_peg_runtime::DialectProfile::Sqlite)\n}\n\n");
-                out.push_str("pub fn parse_sql(sql: &str) -> ParseOutcome {\n    dendro_peg_runtime::parse_with_profile(&K_GRAMMAR_SPEC, sql, match_Program, \"duckdb-v2.0.1-sqlite\", dendro_peg_runtime::DialectProfile::Sqlite)\n}\n");
+                out.push_str("pub fn parse_sql(sql: &str) -> ParseOutcome {\n    dendro_peg_runtime::parse_with_profile(&K_GRAMMAR_SPEC, sql, match_Program, \"duckdb-v2.0.1-sqlite\", dendro_peg_runtime::DialectProfile::Sqlite)\n}\n\n");
+                out.push_str("pub fn parse_sql_tree_bytes(sql: &[u8]) -> Result<dendro_peg_runtime::ParseTree, ParseOutcome> {\n    dendro_peg_runtime::parse_tree_bytes_with_profile(&K_GRAMMAR_SPEC, sql, match_Program, \"duckdb-v2.0.1-sqlite\", dendro_peg_runtime::DialectProfile::Sqlite)\n}\n\n");
+                out.push_str("pub fn parse_sql_tree(sql: &str) -> Result<dendro_peg_runtime::ParseTree, ParseOutcome> {\n    parse_sql_tree_bytes(sql.as_bytes())\n}\n");
             }
         }
 

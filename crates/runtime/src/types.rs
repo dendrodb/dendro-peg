@@ -259,6 +259,19 @@ pub enum AtomKind {
 
 pub type NodeId = usize;
 
+/// Full parse tree product of a successful parse: normalized SQL text, the
+/// token stream (comments excluded; offsets refer to `normalized_sql`) and the
+/// PEG node pool rooted at `root`.  Existing `ParseOutcome` callers ignore it;
+/// bridge consumers use this to lower DuckDB syntax without re-implementing a
+/// parser or replaying raw SQL strings.
+#[derive(Clone, Debug)]
+pub struct ParseTree {
+    pub normalized_sql: String,
+    pub tokens: Vec<Token>,
+    pub nodes: Vec<Node>,
+    pub root: NodeId,
+}
+
 #[derive(Clone, Debug)]
 pub struct Node {
     pub kind: NodeKind,
