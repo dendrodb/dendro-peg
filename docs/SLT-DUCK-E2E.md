@@ -1,14 +1,20 @@
 # SLT(Duck) 语法基线与 Phase-1 e2e 重构口径
 
 `dendro-peg` 是 DuckDB v2.0.1 PEG 语法的忠实代码生成复刻，提供两个编译期
-profile：`duckdb`（CLI 对齐）与 `sqlite`（SQLite 3.50.4 超集）。它只负责
-**识别/拒绝**与 parser-stage 校验，不产生 AST/SQLStatement 或 IR。
+profile：`duckdb`（CLI 对齐）与 `sqlite`（SQLite 3.50.4 超集）。除了原有
+accept/reject API 外，Rust 生成解析器暴露 **parse-tree API**：
 
-统一 IR/emit 的 producer 仍是 `dendro-parse`（SLT = SQLite 方言 lowering）与
-`dendro-gate`（`emit_ir.rs`）。SLT(Duck) 语料通过 SQLite 方言路径纳入同一
-Phase-1 e2e 门禁：`SQL → IR₁ → SQL′ → IR₂`（忽略 span 逐项相等）；
-DuckDB 专有语法在 SQLite lowering 中显式 `Unsupported`，若超出 SQLite parser
-则为 parse_error——两类都显式分类，`silent_loss` 必须为 0。
+```rust
+let tree = dendro_peg_rust_parser::parse_sql_tree(sql)?;        // DuckDB profile
+let tree = dendro_peg_rust_parser::parse_sql_tree_sqlite(sql)?; // SQLite superset
+// tree.normalized_sql / tree.tokens / tree.nodes / tree.root
+```
+
+`dendro-parse` 的 SLT(Duck) bridge 消费该 parse tree 降为统一 `dendro-ir`：
+SQLite 兼容 SQL 保留语义 `std.*` lowering；DuckDB 语法落 `duckdb.rule` /
+`duckdb.token` / `duckdb.option` / `duckdb.trivia` 方言节点，由 `dendro-gate`
+`emit_ir.rs` 按树/token 顺序结构化还原 SQL（不存原始 SQL 字符串）。vendor
+grammar 未被修改，既有 accept/reject 行为与生成器字节门禁不变。
 
 ## 1. 解析器基线（零回归要求）
 
@@ -31,32 +37,35 @@ DuckDB 专有语法在 SQLite lowering 中显式 `Unsupported`，若超出 SQLit
 
 | 报告 | total | supported | emitted | explicit_unsupported | parse_error | silent_loss |
 |---|---:|---:|---:|---:|---:|---:|
-| slt_oracle | 274 | 5 | 5 | 216 | 53 | 0 |
-| slt_duck_duckdb_smoke | 156 | 11 | 11 | 49 | 96 | 0 |
-| slt_duck_sqlite_superset_smoke | 45 | 3 | 3 | 42 | 0 | 0 |
+| slt_oracle（duckdb profile） | 274 | 227 | 227 | 0 | 47 | 0 |
+| slt_duck_duckdb_smoke（duckdb profile） | 156 | 156 | 156 | 0 | 0 | 0 |
+| slt_duck_sqlite_superset_smoke（duckdb/sqlite bridge） | 45 | 45 | 45 | 0 | 0 | 0 |
 
-- `supported`：经 SQLite lowering 进入 IR，emit 出的 SQL 重解析并重降后与
-  IR₁ 忽略 span 相等；注释/hint 作为 `std.comment`/`mysql.optimizer_hint`
-  节点/方言节点保留（SLT 侧注释为 `std.comment`）。
-- `explicit_unsupported`：parser 接受但 lowering/emitter 明确返回
-  `Unsupported`/0A000（如 SQLite 非 SELECT 语句或未覆盖查询构造）；绝不静默。
-- `parse_error`：SQLite parser 不接受的 DuckDB 专有语法（如 PIVOT/QUALIFY/
-  STRUCT 等）——属于解析边界，由 `dendro-peg` sqlite superset profile 另行
-  验证语法接受度。
+- `supported`：进入 IR 后 emit 出的 SQL 重解析并重降，忽略 span 逐项相等。
+- `slt_oracle` 的 47 条 `parse_error` 明确归类：约 11 条是 committed 快照源
+  自身超长截断的 `INSERT/CREATE`；其余为 `CREATE/USE/MERGE/DROP BRANCH`、
+  `DECLARE/CLOSE`、`GRANT/REVOKE`、`FOR SYSTEM_TIME AS OF`、`WITH MATERIALIZED`
+  等不在 vendored DuckDB v2.0.1/SQLite profile 语法内的 dendro 扩展管理语法；
+  不静默、不伪造。
+- 注释、`/*+ ... */` 提示、嵌套 block comment 经 trivia scanner 结构化
+  `duckdb.trivia`（`before_token` 锚定）；DuckDB 扩展语法通过 feature 标记
+  + rule/token 树保留（含 PIVOT/UNPIVOT、QUALIFY、EXCLUDE/REPLACE/RENAME、
+  FROM-first、GROUP BY ALL、LIMIT PERCENT/FETCH、TRY_CAST、struct/map/list/
+  lambda、INTERVAL、ASOF/POSITIONAL JOIN、DDL/DML/utility 等）。
 
-## 3. 桥接契约与后续
+## 3. 目标方言 oracle 语义验证
 
-当前采用的桥接是**语料级/接口级**而非把 `dendro-peg` 代码链接进 IR 管线：
+`dendro-gate/scripts/oracle_semantics.py` 将 IR-emitted SQL 在真实目标 CLI 中
+与原始 SQL 对比执行结果（setup + query，stdout/退出码）：
 
-1. `dendro-peg` 保持独立生成解析器与零回归语法基线（含 SQLite superset）；
-2. `dendro-peg` 的 `tests/duckdb_feature_smoke.txt`、
-   `tests/sqlite_superset_smoke.txt` 与 `dendro-parse` SQLite/SLT 语料作为
-   同一组输入进入 `dendro-gate` e2e 分类；
-3. `scripts/verify_e2e_slt_duck.py` 同时校验解析器基线报告与 gate e2e 报告，
-   任何 `silent_loss != 0` 或基线漂移即失败；
-4. 未来若需要把 DuckDB 增强语法直接降为 IR，应在 dendro-ir 注册对应方言
-   op、在 dendro-parse 扩展 SLT/DuckDB lowering，并在 gate 发射端落地后
-   重跑该门禁——不改变本仓「语法识别 1:1 保真」的职责。
+| 目标 | 语料 | 结果 |
+|---|---|---:|
+| DuckDB v2.0.1 CLI | `dendro-gate/tests/oracle/duckdb_semantics.json` | **16 / 16 passed** |
+| SQLite 3.50.4 CLI | `dendro-gate/tests/oracle/sqlite_semantics.json` | **5 / 5 passed** |
+
+报告：`dendro-gate/reports/oracle/duckdb_semantics.json`、
+`sqlite_semantics.json`。`scripts/verify_e2e_slt_duck.py` 同时校验这些报告
+全通过。
 
 ## 4. 复验命令
 
@@ -69,5 +78,6 @@ python3 -I scripts/verify_fidelity.py --backend both --jobs 12
 python3 -I scripts/verify_sqlite_superset.py --jobs 12
 ```
 
-遗留边界明确列于 `dendro-gate/docs/E2E-RECONSTRUCT.md` §5：DuckDB 专有语法
-当前只到「识别/显式拒绝」层，不承诺全部 DuckDB 语法可进入统一 IR。
+遗留边界：vendored DuckDB v2.0.1 grammar 之外的新 DuckDB 语法保持显式
+parse_error；PG/MySQL 的实时执行 oracle 未在本阶段接入（以既有 parser
+oracle/regress 对齐 + 结构 IR 等价为准）。

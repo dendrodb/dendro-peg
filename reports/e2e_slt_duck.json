@@ -1,38 +1,40 @@
 {
   "bridge": {
+    "all_oracle_cases_pass": true,
     "all_silent_loss_zero": true,
-    "ir_emit_pipeline": "dendro-parse SLT lowering -> dendro-ir -> dendro-gate emit_ir",
+    "ir_emit_pipeline": "dendro-parse DuckDB parse-tree bridge -> dendro-ir (std.* + duckdb.*) -> dendro-gate emit_ir",
+    "parse_tree_api": "parse_sql_tree / parse_sql_tree_sqlite (normalized SQL + tokens + PEG nodes/root)",
     "parser_profiles": [
       "duckdb",
       "sqlite (superset)"
     ],
     "recognition_source": "dendro-peg generated C++/Rust parsers",
-    "slt_duck_mode": "SQLite-compatible syntax uses the same SQL->IR1->SQL'->IR2 e2e gate; DuckDB-only syntax is explicit Unsupported or parser boundary, never silent loss"
+    "slt_duck_mode": "SQLite-compatible syntax keeps semantic std.* lowering; DuckDB syntax lowers the generated PEG parse tree into duckdb.rule/token/trivia/option IR and emits SQL structurally; residual parser-boundary rows stay explicit parse_error, never silent loss"
   },
   "criterion": "dendro-peg parser baselines stay at zero regression; SLT(Duck) e2e corpus rows are classified by the SQLite IR/emit gate with silent_loss == 0 (DuckDB-only syntax explicit unsupported or parse boundary).",
   "e2e_gate_reports": {
     "slt_duck_duckdb_smoke": {
-      "emitted": 11,
-      "explicit_unsupported": 49,
-      "parse_error": 96,
+      "emitted": 156,
+      "explicit_unsupported": 0,
+      "parse_error": 0,
       "silent_loss": 0,
-      "supported": 11,
+      "supported": 156,
       "total": 156
     },
     "slt_duck_sqlite_superset_smoke": {
-      "emitted": 3,
-      "explicit_unsupported": 42,
+      "emitted": 45,
+      "explicit_unsupported": 0,
       "parse_error": 0,
       "silent_loss": 0,
-      "supported": 3,
+      "supported": 45,
       "total": 45
     },
     "slt_oracle": {
-      "emitted": 5,
-      "explicit_unsupported": 216,
-      "parse_error": 53,
+      "emitted": 227,
+      "explicit_unsupported": 0,
+      "parse_error": 47,
       "silent_loss": 0,
-      "supported": 5,
+      "supported": 227,
       "total": 274
     }
   },
@@ -64,6 +66,20 @@
       "sqlite_legal_total": 4624,
       "sqlite_syntax_error_rejected_cpp": 7,
       "sqlite_syntax_error_rejected_rust": 7
+    }
+  },
+  "semantic_oracle_reports": {
+    "duckdb": {
+      "failed": 0,
+      "oracle_binary": "/home/nzinfo/.cache/duckdb-2.0.1/duckdb",
+      "passed": 16,
+      "total": 16
+    },
+    "sqlite": {
+      "failed": 0,
+      "oracle_binary": "/home/nzinfo/.cache/sqlite-tools-3500400/sqlite3",
+      "passed": 5,
+      "total": 5
     }
   }
 }

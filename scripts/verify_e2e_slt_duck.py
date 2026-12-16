@@ -110,6 +110,27 @@ def check_parser_baselines(reports: Path) -> dict:
     }
 
 
+def check_oracle_reports(gate_dir: Path) -> dict:
+    oracle_dir = gate_dir.parent / "oracle"
+    out = {}
+    for dialect in ("duckdb", "sqlite"):
+        report = load_json(oracle_dir / f"{dialect}_semantics.json")
+        total = report.get("total")
+        passed = report.get("passed")
+        failed = report.get("failed")
+        if None in (total, passed, failed):
+            fail(f"oracle report {dialect}: missing counts")
+        if failed != 0 or passed != total or total == 0:
+            fail(f"oracle report {dialect}: passed={passed}/{total} failed={failed}")
+        out[dialect] = {
+            "total": total,
+            "passed": passed,
+            "failed": failed,
+            "oracle_binary": report.get("oracle_binary", ""),
+        }
+    return out
+
+
 def check_e2e_reports(gate_dir: Path) -> dict:
     names = [
         "slt_oracle",
@@ -153,6 +174,7 @@ def main() -> None:
     reports_dir = ROOT / "reports"
     baselines = check_parser_baselines(reports_dir)
     e2e = check_e2e_reports(args.gate_reports)
+    oracle = check_oracle_reports(args.gate_reports)
     out = {
         "generated_by": "scripts/verify_e2e_slt_duck.py",
         "criterion": (
@@ -162,15 +184,19 @@ def main() -> None:
         ),
         "parser_baselines": baselines,
         "e2e_gate_reports": e2e,
+        "semantic_oracle_reports": oracle,
         "bridge": {
             "parser_profiles": ["duckdb", "sqlite (superset)"],
             "recognition_source": "dendro-peg generated C++/Rust parsers",
-            "ir_emit_pipeline": "dendro-parse SLT lowering -> dendro-ir -> dendro-gate emit_ir",
+            "parse_tree_api": "parse_sql_tree / parse_sql_tree_sqlite (normalized SQL + tokens + PEG nodes/root)",
+            "ir_emit_pipeline": "dendro-parse DuckDB parse-tree bridge -> dendro-ir (std.* + duckdb.*) -> dendro-gate emit_ir",
             "slt_duck_mode": (
-                "SQLite-compatible syntax uses the same SQL->IR1->SQL'->IR2 e2e gate; "
-                "DuckDB-only syntax is explicit Unsupported or parser boundary, never silent loss"
+                "SQLite-compatible syntax keeps semantic std.* lowering; DuckDB syntax lowers the generated "
+                "PEG parse tree into duckdb.rule/token/trivia/option IR and emits SQL structurally; "
+                "residual parser-boundary rows stay explicit parse_error, never silent loss"
             ),
             "all_silent_loss_zero": all(r["silent_loss"] == 0 for r in e2e.values()),
+            "all_oracle_cases_pass": all(r["failed"] == 0 for r in oracle.values()),
         },
     }
     args.out.write_text(json.dumps(out, indent=2, sort_keys=True) + "\n", encoding="utf-8")

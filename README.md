@@ -102,8 +102,8 @@ printf "SELECT 1\nSELEC 1\n" | ./build/peg-cli-rust --profile sqlite --stdin
 ./build/peg-cli-rust --stdin-verbose
 
 # Cross-repo SLT(Duck) e2e boundary gate: verifies parser baselines stay
-# zero-regression and SLT(Duck) e2e reports have silent_loss == 0
-# -> reports/e2e_slt_duck.json (see docs/SLT-DUCK-E2E.md)
+# zero-regression, SLT(Duck) e2e reports have silent_loss == 0, and target
+# oracle semantic reports pass -> reports/e2e_slt_duck.json
 python3 -I scripts/verify_e2e_slt_duck.py
 
 # Tests: grammar/codegen/runtime/parser unit + integration, compiles generated
@@ -154,6 +154,16 @@ tests/duckdb_feature_smoke.txt  156 DuckDB-enhanced SQL syntax smoke statements
 tests/sqlite_superset_smoke.txt SQLite superset profile smoke (45 corpus-verified rows)
 docs/, reports/                 ADR, architecture, SQLite superset notes, deviations, generated reports
 ```
+
+## Parse-tree bridge API
+
+The Rust parser exports `parse_sql_tree` / `parse_sql_tree_bytes` (duckdb
+profile) and `parse_sql_tree_sqlite` / `parse_sql_tree_sqlite_bytes`
+(sqlite-superset profile) returning
+`ParseTree { normalized_sql, tokens, nodes, root }`.  `dendro-parse` consumes
+this tree for the SLT(Duck) DuckDB->IR lowering (`dendro.*` dialect nodes,
+comments as structured trivia); the vendored grammar and accept/reject
+classification are unchanged.  See docs/SLT-DUCK-E2E.md.
 
 ## Scope and non-goals
 
