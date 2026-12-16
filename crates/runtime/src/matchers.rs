@@ -5,9 +5,9 @@
 //! DuckDB is MIT licensed; see NOTICE and grammar/duckdb-v2.0.1/LICENSE-DUCKDB.
 
 use crate::types::{
-    AtomKind, GrammarSpec, MemoResult, Node, NodeId, NodeKind, ParseError,
-    SuggestionState, Token, TokenType, KEYWORD_BARE_LABEL, KEYWORD_COL_NAME, KEYWORD_TYPE_FUNC,
-    KEYWORD_TYPE_NAME, KEYWORD_UNRESERVED,
+    profile_config, AtomKind, DialectProfile, GrammarSpec, MemoResult, Node, NodeId, NodeKind,
+    ParseError, SuggestionState, Token, TokenType, KEYWORD_BARE_LABEL, KEYWORD_COL_NAME,
+    KEYWORD_TYPE_FUNC, KEYWORD_TYPE_NAME, KEYWORD_UNRESERVED,
 };
 use std::collections::HashMap;
 
@@ -131,7 +131,11 @@ fn is_single_quoted(text: &[u8]) -> bool {
     !text.is_empty() && text[0] == b'\'' && *text.last().unwrap() == b'\''
 }
 
-fn is_identifier(text: &[u8], state: SuggestionState) -> bool {
+fn is_bracket_quoted(text: &[u8]) -> bool {
+    text.len() >= 2 && text[0] == b'[' && *text.last().unwrap() == b']'
+}
+
+fn is_identifier(text: &[u8], state: SuggestionState, profile: DialectProfile) -> bool {
     if text.is_empty() {
         return false;
     }
@@ -139,6 +143,9 @@ fn is_identifier(text: &[u8], state: SuggestionState) -> bool {
         return true;
     }
     if is_quoted(text) {
+        return true;
+    }
+    if profile_config(profile).bracket_identifiers && is_bracket_quoted(text) {
         return true;
     }
     if character_is_initial_number(text[0]) {
@@ -296,6 +303,7 @@ fn is_dotted_name(text: &[u8]) -> bool {
 
 pub struct MatchState<'a> {
     pub spec: &'a GrammarSpec,
+    pub profile: DialectProfile,
     pub tokens: &'a [Token],
     pub pool: Vec<Node>,
     pub memo: HashMap<u64, MemoResult>,
@@ -307,10 +315,19 @@ pub struct MatchState<'a> {
 
 impl<'a> MatchState<'a> {
     pub fn new(spec: &'a GrammarSpec, tokens: &'a [Token]) -> Self {
+        Self::new_with_profile(spec, tokens, DialectProfile::DuckDb)
+    }
+
+    pub fn new_with_profile(
+        spec: &'a GrammarSpec,
+        tokens: &'a [Token],
+        profile: DialectProfile,
+    ) -> Self {
         let mut memo = HashMap::new();
         memo.reserve(256);
         Self {
             spec,
+            profile,
             tokens,
             pool: Vec::new(),
             memo,
@@ -483,7 +500,7 @@ impl<'a> MatchState<'a> {
             Some(token) => {
                 let allowed_keyword = !token.literal.is_keyword()
                     || token.literal.has_any_flags(identifier_mask(state));
-                allowed_keyword && is_identifier(token.text.as_bytes(), state)
+                allowed_keyword && is_identifier(token.text.as_bytes(), state, self.profile)
             }
             None => false,
         };
@@ -510,7 +527,7 @@ impl<'a> MatchState<'a> {
         // filter; IsIdentifier still rejects number-like and non-keyword
         // starting tokens.
         let ok = match self.current() {
-            Some(token) => is_identifier(token.text.as_bytes(), state),
+            Some(token) => is_identifier(token.text.as_bytes(), state, self.profile),
             None => false,
         };
         if !ok {
@@ -928,5 +945,42 @@ mod tests {
         let mut nodes: Vec<Node> = Vec::new();
         nodes.push(Node::new(NodeKind::Literal, 0, 1, 0, 1, vec![]));
         assert_eq!(nodes[0].aux, 1);
+    }
+}
+
+#[cfg(test)]
+mod profile_tests {
+    use super::*;
+    use crate::tokenizer::tokenize_sql_with_profile;
+    use crate::types::{DialectProfile, GrammarSpec, LiteralEntry};
+
+    static LITERALS: [LiteralEntry; 0] = [];
+    static RULE_NAMES: [&str; 0] = [];
+    static SPEC: GrammarSpec = GrammarSpec {
+        literals: &LITERALS,
+        max_literal_length: 0,
+        rule_names: &RULE_NAMES,
+    };
+
+    fn state_with_profile(sql: &str, profile: DialectProfile) -> (Vec<Token>, MatchState<'static>) {
+        let tokens = tokenize_sql_with_profile(sql, &SPEC, profile).unwrap();
+        let leaked: &'static [Token] = Box::leak(tokens.clone().into_boxed_slice());
+        (tokens, MatchState::new_with_profile(&SPEC, leaked, profile))
+    }
+
+    #[test]
+    fn sqlite_profile_accepts_bracket_quoted_identifiers_only_in_sqlite() {
+        let (_t, mut sqlite) = state_with_profile("[col one]", DialectProfile::Sqlite);
+        assert!(sqlite
+            .match_identifier(SuggestionState::Variable)
+            .unwrap()
+            .is_some());
+        assert_eq!(sqlite.pos, 1);
+        let (_t, mut duck) = state_with_profile("[col one]", DialectProfile::DuckDb);
+        assert!(duck
+            .match_identifier(SuggestionState::Variable)
+            .unwrap()
+            .is_none());
+        assert_eq!(duck.pos, 0);
     }
 }

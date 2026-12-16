@@ -1,0 +1,15 @@
+# SQLite INSERT conflict actions / ON CONFLICT (upsert) syntax.
+#
+# - OR FAIL / OR ABORT / OR ROLLBACK conflict actions (OR REPLACE/IGNORE are
+#   already parsed by DuckDB); appended after existing alternatives.
+# - Repeated ON CONFLICT clauses (SQLite allows chaining upserts in INSERT).
+# - Conflict target indexed-columns: expressions, qualified columns,
+#   COLLATE and ASC/DESC/NULLS FIRST|LAST.  Existing simple column-list target
+#   is tried first so DuckDB-valid ON CONFLICT paths are unchanged.
+add-choice OrAction <- 'OR' SqliteConflictAction
+replace-rule InsertStatement <- WithClause? 'INSERT' OrAction? 'INTO' InsertTarget ByNameOrPosition? InsertColumnList? OverridingClause? InsertValues OnConflictClause? OnConflictClause* ReturningClause?
+add-rule SqliteNullsOrder <- 'NULLS' 'FIRST' / 'NULLS' 'LAST'
+add-rule SqliteOnConflictIndexedColumn <- Expression SqliteSortOrder? SqliteNullsOrder?
+add-rule SqliteOnConflictIndexedColumnList <- Parens(List(SqliteOnConflictIndexedColumn))
+add-rule SqliteOnConflictExpressionTarget <- SqliteOnConflictIndexedColumnList WhereClause?
+add-choice OnConflictTarget <- SqliteOnConflictExpressionTarget

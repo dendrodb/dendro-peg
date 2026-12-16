@@ -52,6 +52,25 @@ enum class SuggestionState : uint8_t {
     BareLabel,
 };
 
+/// Compile-time dialect profile for a generated parser.  The profile gates
+/// only explicit lexical extensions and parser-stage semantic policies; syntax
+/// acceptance is still driven by the generated PEG tables/overlays.
+enum class DialectProfile : uint8_t {
+    DUCKDB = 0,
+    SQLITE = 1,
+};
+
+/// Explicit profile-gated lexer / parser-stage configuration table.  Mirrors
+/// `PROFILE_CONFIGS` in crates/runtime/src/types.rs.
+struct ProfileConfig {
+    DialectProfile profile;
+    const char* name;
+    bool bracket_identifiers;
+    bool sqlite_semantic_policy;
+};
+
+ProfileConfig profile_config(DialectProfile profile);
+
 // Keyword category flag bits (must match crates/grammar/src/keyword.rs).
 constexpr uint8_t KEYWORD_UNRESERVED = 1u << 0;
 constexpr uint8_t KEYWORD_RESERVED = 1u << 1;
@@ -145,16 +164,20 @@ class MatchState;
 using RootMatcher = Node* (*)(MatchState&);
 
 std::vector<Token> tokenize_sql(const std::string& sql, const GrammarSpec& spec);
+std::vector<Token> tokenize_sql_with_profile(const std::string& sql, const GrammarSpec& spec,
+                                             DialectProfile profile);
 std::string normalize_sql(const std::string& sql);
 LiteralInfo lookup_literal(const GrammarSpec& spec, const char* data, size_t len);
 
 class MatchState {
 public:
     MatchState(const GrammarSpec& spec_p, const std::vector<Token>& tokens_p,
-               std::deque<Node>& pool_p, std::unordered_map<uint64_t, MemoResult>& memo_p)
-        : spec(spec_p), tokens(tokens_p), pool(pool_p), memo(memo_p), pos(0) {}
+               std::deque<Node>& pool_p, std::unordered_map<uint64_t, MemoResult>& memo_p,
+               DialectProfile profile_p = DialectProfile::DUCKDB)
+        : spec(spec_p), profile(profile_p), tokens(tokens_p), pool(pool_p), memo(memo_p), pos(0) {}
 
     const GrammarSpec& spec;
+    DialectProfile profile;
     const std::vector<Token>& tokens;
     std::deque<Node>& pool;
     std::unordered_map<uint64_t, MemoResult>& memo;
@@ -198,6 +221,9 @@ public:
 /// parser-stage semantic validation.
 ParseOutcome parse(const GrammarSpec& spec, const std::string& sql, RootMatcher root,
                    const char* grammar_name = "duckdb-v2.0.1");
+ParseOutcome parse_with_profile(const GrammarSpec& spec, const std::string& sql,
+                                RootMatcher root, const char* grammar_name,
+                                DialectProfile profile);
 
 /// Semantic validation mirroring DuckDB v2.0.1 PEGTransformer ParserExceptions
 /// that are observable as "Parser Error" in the CLI.  Defined in checks.cpp.
@@ -205,6 +231,9 @@ ParseOutcome parse(const GrammarSpec& spec, const std::string& sql, RootMatcher 
 /// Returns true when accepted; on rejection fills error_message.
 bool validate_semantics(const GrammarSpec& spec, const std::vector<Token>& tokens,
                         const Node* root, std::string& error_message);
+bool validate_semantics_with_profile(const GrammarSpec& spec,
+                                     const std::vector<Token>& tokens, const Node* root,
+                                     std::string& error_message, DialectProfile profile);
 
 // Helpers shared with checks.cpp.
 const Token* node_first_token(const Node* node, const std::vector<Token>& tokens);

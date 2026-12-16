@@ -4,7 +4,7 @@
 //! hand-written SQL recognition rules); tokenizer semantics, atomic matchers,
 //! parse-tree storage and parser-stage checks live in `crates/runtime`.
 
-use crate::backend::{Backend, GeneratedFile};
+use crate::backend::{Backend, CodegenProfile, GeneratedFile};
 use crate::overrides::{find_override, is_terminal_override, TerminalOverride};
 use dendro_peg_grammar::{
     expand_rule, expr_references, Expr, GrammarError, LoadedGrammar, SuggestionState,
@@ -269,7 +269,11 @@ impl Backend for RustBackend {
         "rust"
     }
 
-    fn generate(&self, loaded: &LoadedGrammar) -> Result<Vec<GeneratedFile>, GrammarError> {
+    fn generate_with_profile(
+        &self,
+        loaded: &LoadedGrammar,
+        profile: CodegenProfile,
+    ) -> Result<Vec<GeneratedFile>, GrammarError> {
         let (needed, expanded) = Self::collect_rules(loaded)?;
         if !needed.contains("Program") {
             return Err(GrammarError::new("grammar is missing root rule 'Program'"));
@@ -388,8 +392,16 @@ impl Backend for RustBackend {
         }
 
         out.push_str("pub fn grammar_spec() -> &'static GrammarSpec {\n    &K_GRAMMAR_SPEC\n}\n\n");
-        out.push_str("pub fn parse_sql_bytes(sql: &[u8]) -> ParseOutcome {\n    parse_bytes(&K_GRAMMAR_SPEC, sql, match_Program, \"duckdb-v2.0.1\")\n}\n\n");
-        out.push_str("pub fn parse_sql(sql: &str) -> ParseOutcome {\n    parse(&K_GRAMMAR_SPEC, sql, match_Program, \"duckdb-v2.0.1\")\n}\n");
+        match profile {
+            CodegenProfile::DuckDb => {
+                out.push_str("pub fn parse_sql_bytes(sql: &[u8]) -> ParseOutcome {\n    parse_bytes(&K_GRAMMAR_SPEC, sql, match_Program, \"duckdb-v2.0.1\")\n}\n\n");
+                out.push_str("pub fn parse_sql(sql: &str) -> ParseOutcome {\n    parse(&K_GRAMMAR_SPEC, sql, match_Program, \"duckdb-v2.0.1\")\n}\n");
+            }
+            CodegenProfile::Sqlite => {
+                out.push_str("pub fn parse_sql_bytes(sql: &[u8]) -> ParseOutcome {\n    dendro_peg_runtime::parse_bytes_with_profile(&K_GRAMMAR_SPEC, sql, match_Program, \"duckdb-v2.0.1-sqlite\", dendro_peg_runtime::DialectProfile::Sqlite)\n}\n\n");
+                out.push_str("pub fn parse_sql(sql: &str) -> ParseOutcome {\n    dendro_peg_runtime::parse_with_profile(&K_GRAMMAR_SPEC, sql, match_Program, \"duckdb-v2.0.1-sqlite\", dendro_peg_runtime::DialectProfile::Sqlite)\n}\n");
+            }
+        }
 
         Ok(vec![
             GeneratedFile {

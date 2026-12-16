@@ -1,0 +1,22 @@
+# SQLite identifier / keyword compatibility (SQLite superset profile only).
+#
+# Keyword membership changes flow through the same keyword grammar rules that
+# DuckDB derives its keyword maps from (no second keyword table):
+#   - TRUE/FALSE are SQLite literal keywords but SQLite also accepts them as
+#     table/column identifiers (CREATE TABLE true (...), column "true", ...).
+#   - BINARY is SQLite's built-in collation name; DuckDB classifies it as a
+#     function/type keyword, not a column-name/identifier keyword, which makes
+#     both column constraints and `expr COLLATE BINARY` fail.
+#   - ANY is a SQLite column type name (DuckDB keeps ANY reserved for the ANY
+#     quantified comparison operator).
+add-choice ColumnNameKeyword <- 'TRUE'
+add-choice ColumnNameKeyword <- 'FALSE'
+add-choice ColumnNameKeyword <- 'BINARY'
+add-choice TypeNameKeyword <- 'ANY'
+#
+# SQLite also accepts single-quoted strings as names in column definitions
+# and column-id lists (e.g. create table ''('' INTEGER)).  Existing grammar
+# alternatives are tried first, so DuckDB-valid parse paths are unchanged.
+add-rule SqliteStringColumnDefinition <- StringLiteral Type? GeneratedColumn? ColumnConstraint*
+add-choice CreateTableColumnElement <- SqliteStringColumnDefinition
+add-choice ColId <- StringLiteralIdentifier

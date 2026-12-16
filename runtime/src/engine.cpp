@@ -34,20 +34,27 @@ const Node* MatchState::flat_child(const Node* rule_or_expr) {
 }
 
 ParseOutcome parse(const GrammarSpec& spec, const std::string& sql, RootMatcher root,
-                   const char* /*grammar_name*/) {
+                   const char* grammar_name) {
+    return parse_with_profile(spec, sql, root, grammar_name, DialectProfile::DUCKDB);
+}
+
+ParseOutcome parse_with_profile(const GrammarSpec& spec, const std::string& sql,
+                                RootMatcher root, const char* /*grammar_name*/,
+                                DialectProfile profile) {
     try {
         std::string normalized = normalize_sql(sql);
-        std::vector<Token> tokens = tokenize_sql(normalized, spec);
+        std::vector<Token> tokens = tokenize_sql_with_profile(normalized, spec, profile);
         std::deque<Node> pool;
         std::unordered_map<uint64_t, MemoResult> memo;
         memo.reserve(256);
-        MatchState state(spec, tokens, pool, memo);
+        MatchState state(spec, tokens, pool, memo, profile);
         Node* root_node = root(state);
         if (!root_node || state.pos != tokens.size()) {
             return ParseOutcome{false, true, "syntax error"};
         }
         std::string semantic_error;
-        if (!validate_semantics(spec, tokens, root_node, semantic_error)) {
+        if (!validate_semantics_with_profile(spec, tokens, root_node, semantic_error,
+                                             profile)) {
             return ParseOutcome{false, true, semantic_error};
         }
         return ParseOutcome{true, false, ""};

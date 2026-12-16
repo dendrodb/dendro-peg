@@ -1,6 +1,6 @@
 # ADR: DuckDB PEG grammar 的 pristine vendor / overlay 修改兼容设计
 
-- 状态：Accepted（Phase 1 设计；`grammar/overlays/` 预留，尚未实现 SQLite overlay）
+- 状态：Accepted（Phase 1 设计；Phase 3 已按本 ADR 落地 SQLite overlay/profile/lexer/parser-stage 策略，见 §11）
 - 日期：2026-12-16
 - 适用范围：dendro-peg 的语法规则、keyword/lexer 扩展、parser-stage semantic 校验，以及
   DuckDB v2.0.1 的兼容性门禁与升级流程。
@@ -268,3 +268,48 @@ DuckDB v2.0.1 CLI on the 4628 corpus + 156 feature smoke
 oracle; future dialect/overlay work must keep both backends in lockstep and
 rerun the dual-backend fidelity gate.  See `docs/ARCHITECTURE.md` and
 `docs/DEVIATIONS.md`.
+
+
+## 11. Phase 3 implementation note (SQLite superset profile)
+
+This note is additive; the invariants/decisions above remain in force.  The
+SQLite superset profile is now implemented as a separate compile-time profile
+and does not alter the duckdb (CLI-parity) profile:
+
+- **Overlays**: `grammar/overlays/sqlite-*.overlay` (thematic files, applied in
+  filename order only for `--profile sqlite`) add SQLite table options
+  (`STRICT`/`WITHOUT ROWID`), column/table constraint extensions
+  (`AUTOINCREMENT`, conflict clauses, `COLLATE`/`ASC`/`DESC`, `DEFERRABLE`,
+  bare `CONSTRAINT name`), `ON CONFLICT` target expressions/chaining,
+  `INSERT OR <conflict-action>`, `UPDATE OR`, PRAGMA `ON`/`OFF` values,
+  `INDEXED BY`/`NOT INDEXED`, JOIN without ON/USING, generalized `IS <expr>`,
+  qualified index names, SQLite trigger `WHEN`/`BEGIN ... END` bodies and
+  `SAVEPOINT`/`RELEASE`/`ROLLBACK TO`.  Keyword additions (`TRUE`/`FALSE`/
+  `BINARY` to `ColumnNameKeyword`, `ANY` to `TypeNameKeyword`) go through the
+  grammar keyword rules so `KeywordMaps`/literal flags/identifier masks remain
+  derived (no second keyword table).  Existing alternatives remain first where
+  ordering matters; `replace-rule` is used only for optional suffix/list
+  broadening or where SQLite extends an existing sequence, with acceptance
+  gates below.
+- **Lexer profile**: `DialectProfile::Sqlite` enables SQLite bracket-quoted
+  identifiers (`[name]`) through the explicit `PROFILE_CONFIGS` /
+  `ProfileConfig` table in both runtimes, not SQL rules.  Because DuckDB also
+  uses brackets for lists/slices, the documented deterministic disambiguation
+  keeps DuckDB bracket tokenization when the bracket content contains `,`/`:`
+  or is empty (`INT[]`), and emits a bracket identifier otherwise (see
+  `docs/SQLITE-SUPERSET.md`).
+- **Parser-stage policy**: `validate_semantics_with_profile` skips the DuckDB
+  PEGTransformer checks that SQLite's parser accepts as syntax (typeless
+  columns, `OR`+`ON CONFLICT`, FK `CASCADE`/`SET NULL`/`SET DEFAULT`, duplicate
+  CTE names, `?0` parameter numbering, `DISTINCT`/`ALL` arity, window
+  definition/reference/frame/in-window checks).  The qualified UPDATE SET target
+  check is deliberately kept because SQLite itself rejects `SET t.col = ...`
+  (one of the 7 SQLite syntax-error rows).  The duckdb profile keeps every check
+  unchanged.
+- **Dual backend / dual oracle gates**: `scripts/regen.sh --check` covers both
+  profiles × both backends; `scripts/verify_sqlite_superset.py` verifies
+  4624/4624 SQLite-legal accepts (gap 0), 7/7 SQLite syntax-error rejects,
+  156/156 DuckDB smoke accepts, 0 DuckDB baseline mismatches, 789 baseline
+  rejects resolved to 0 legal gap (785 accepted + 4 SQLite-invalid rejected),
+  and C++/Rust verbose parity on all 4787 rows.  See
+  `docs/SQLITE-SUPERSET.md` and `reports/sqlite_superset_*.json`.

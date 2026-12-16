@@ -325,7 +325,8 @@ def main():
                 "cli": parser_cli_by_backend[backend],
                 "grammar": (
                     "DuckDB v2.0.1 vendor grammar + grammar/cli-shell overlay "
-                    "(ShellGrammarExtension; CLI parity) + empty grammar/overlays"
+                    "(ShellGrammarExtension; CLI parity); grammar/overlays SQLite "
+                    "overlays are profile-isolated and not applied to duckdb profile"
                 ),
             },
             "corpus": {

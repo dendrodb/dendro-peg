@@ -104,7 +104,9 @@ bool is_rule_any(const Node* node, const std::vector<uint32_t>& ids) {
 
 std::string normalize_identifier_text(const std::string& raw) {
     std::string text = raw;
-    if (text.size() >= 2) {
+    if (text.size() >= 2 && text.front() == '[' && text.back() == ']') {
+        text = text.substr(1, text.size() - 2);
+    } else if (text.size() >= 2) {
         char q = text.front();
         if ((q == '"' || q == '`' || q == '\'') && text.back() == q) {
             std::string inner = text.substr(1, text.size() - 2);
@@ -191,6 +193,7 @@ bool parse_parameter_number(const std::string& text, int64_t& value) {
 
 struct Checker {
     const GrammarSpec& spec;
+    DialectProfile profile = DialectProfile::DUCKDB;
     const std::vector<Token>& tokens;
     std::string error;
 
@@ -254,8 +257,9 @@ struct Checker {
     uint32_t id_ColumnReference = 0xFFFFFFFFu;
     std::unordered_set<uint32_t> colref_whitelist_ids;
 
-    Checker(const GrammarSpec& spec_p, const std::vector<Token>& tokens_p)
-        : spec(spec_p), tokens(tokens_p) {
+    Checker(const GrammarSpec& spec_p, const std::vector<Token>& tokens_p,
+            DialectProfile profile_p = DialectProfile::DUCKDB)
+        : spec(spec_p), profile(profile_p), tokens(tokens_p) {
         id_ColumnDefinition = cached_rule_id(spec, "ColumnDefinition");
         id_Type = cached_rule_id(spec, "Type");
         id_GeneratedColumn = cached_rule_id(spec, "GeneratedColumn");
@@ -364,12 +368,16 @@ struct Checker {
         if (node->kind == NodeKind::RULE) {
             uint32_t id = node->rule_id;
             if (id == id_ColumnDefinition && has_id(id)) {
-                if (!check_column_definition(node)) return false;
+                if (profile != DialectProfile::SQLITE &&
+                    !check_column_definition(node)) {
+                    return false;
+                }
             } else if (id == id_InsertStatement && has_id(id)) {
                 if (!check_insert_statement(node)) return false;
             } else if (has_id(id) &&
                        (id == id_CascadeKeyAction || id == id_SetNullKeyAction ||
-                        id == id_SetDefaultKeyAction)) {
+                        id == id_SetDefaultKeyAction) &&
+                       profile != DialectProfile::SQLITE) {
                 return reject(
                     "FOREIGN KEY constraints cannot use CASCADE, SET NULL or SET DEFAULT");
             } else if (id == id_UpdateSetColumnTarget && has_id(id)) {
@@ -387,7 +395,7 @@ struct Checker {
             } else if (id == id_ExpressionStatement && has_id(id)) {
                 if (!check_expression_statement(node)) return false;
             } else if (id == id_OverClause && has_id(id) &&
-                       inside_window_definition) {
+                       inside_window_definition && profile != DialectProfile::SQLITE) {
                 return reject(
                     "window functions are not allowed in window definitions");
             }
@@ -453,7 +461,7 @@ struct Checker {
         const Node* or_action = optional_direct_rule(elements, id_OrAction);
         const Node* on_conflict =
             optional_direct_rule(elements, id_OnConflictClause);
-        if (or_action && on_conflict) {
+        if (profile != DialectProfile::SQLITE && or_action && on_conflict) {
             return reject(
                 "You can not provide both OR REPLACE|IGNORE and an ON CONFLICT clause, please remove the first if you want to have more granular control");
         }
@@ -499,13 +507,18 @@ struct Checker {
             text = tokens[number_node->begin_tok].text;
         }
         int64_t value = 0;
-        if (!parse_parameter_number(text, value) || value <= 0) {
+        bool parsed = parse_parameter_number(text, value);
+        bool valid = parsed && (profile_config(profile).sqlite_semantic_policy
+                                    ? value >= 0
+                                    : value > 0);
+        if (!valid) {
             return reject("Parameter numbers must be greater than 0");
         }
         return true;
     }
 
     bool check_function_argument_list(const Node* node) {
+        if (profile_config(profile).sqlite_semantic_policy) return true;
         auto elements = rule_body_elements(node);
         if (elements.size() < 2) return true;
         const Node* distinct_all = optional_inner(elements[0]);
@@ -558,6 +571,7 @@ struct Checker {
     }
 
     bool check_with_clause(const Node* node) {
+        if (profile_config(profile).sqlite_semantic_policy) return true;
         std::vector<const Node*> statements;
         collect_with_statements(node, statements, true);
         std::set<std::string> seen;
@@ -1047,7 +1061,10 @@ struct Checker {
         // Validate that root actually contains the required top-level matcher
         // root node before checking.
         if (!walk_global(root, false)) return false;
-        if (!walk_scoped(root, nullptr)) return false;
+        if (!profile_config(profile).sqlite_semantic_policy &&
+            !walk_scoped(root, nullptr)) {
+            return false;
+        }
         return true;
     }
 };
@@ -1056,7 +1073,14 @@ struct Checker {
 
 bool validate_semantics(const GrammarSpec& spec, const std::vector<Token>& tokens,
                         const Node* root, std::string& error_message) {
-    Checker checker(spec, tokens);
+    return validate_semantics_with_profile(spec, tokens, root, error_message,
+                                           DialectProfile::DUCKDB);
+}
+
+bool validate_semantics_with_profile(const GrammarSpec& spec,
+                                     const std::vector<Token>& tokens, const Node* root,
+                                     std::string& error_message, DialectProfile profile) {
+    Checker checker(spec, tokens, profile);
     if (!checker.run(root)) {
         error_message = checker.error;
         return false;

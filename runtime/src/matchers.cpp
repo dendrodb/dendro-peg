@@ -128,14 +128,22 @@ bool is_quoted(const std::string& text) {
     return is_quote_delimiter(text.front()) && text.front() == text.back();
 }
 
+bool is_bracket_quoted(const std::string& text) {
+    return text.size() >= 2 && text.front() == '[' && text.back() == ']';
+}
+
 bool is_single_quoted(const std::string& text) {
     return !text.empty() && text.front() == '\'' && text.back() == '\'';
 }
 
-bool is_identifier(const std::string& text, SuggestionState state) {
+bool is_identifier(const std::string& text, SuggestionState state,
+                   DialectProfile profile) {
     if (text.empty()) return false;
     if (is_single_quoted(text) && supports_string_literal(state)) return true;
     if (is_quoted(text)) return true;
+    if (profile_config(profile).bracket_identifiers && is_bracket_quoted(text)) {
+        return true;
+    }
     if (character_is_initial_number(text[0])) return false;
     if (text.back() == '\'') return false;
     return character_is_keyword(text[0]);
@@ -363,7 +371,7 @@ Node* MatchState::match_identifier(SuggestionState state) {
     const auto& token_text = token->text;
     bool allowed_keyword = !token->literal.is_keyword() ||
                            token->literal.has_any_flags(identifier_mask(state));
-    if (!allowed_keyword || !is_identifier(token_text, state)) {
+    if (!allowed_keyword || !is_identifier(token_text, state, profile)) {
         return nullptr;
     }
     size_t idx = pos;
@@ -378,7 +386,7 @@ Node* MatchState::match_reserved_identifier(SuggestionState state) {
     const auto& token_text = token->text;
     // ReservedIdentifierMatcher intentionally skips the keyword category filter;
     // IsIdentifier still rejects number-like and non-keyword starting tokens.
-    if (!is_identifier(token_text, state)) {
+    if (!is_identifier(token_text, state, profile)) {
         return nullptr;
     }
     size_t idx = pos;

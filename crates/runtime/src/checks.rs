@@ -14,7 +14,7 @@
 //! DuckDB is MIT licensed; see NOTICE and grammar/duckdb-v2.0.1/LICENSE-DUCKDB.
 
 use crate::engine::collect_rule_nodes;
-use crate::types::{GrammarSpec, Node, NodeId, NodeKind, Token};
+use crate::types::{profile_config, DialectProfile, GrammarSpec, Node, NodeId, NodeKind, Token};
 use std::collections::{BTreeSet, HashMap, HashSet};
 
 const NONE: u32 = u32::MAX;
@@ -84,7 +84,9 @@ fn is_rule(nodes: &[Node], node: Option<NodeId>, rule_id: u32) -> bool {
 fn normalize_identifier_text(raw: &str) -> String {
     let bytes = raw.as_bytes();
     let mut out: Vec<u8>;
-    if bytes.len() >= 2 {
+    if bytes.len() >= 2 && bytes[0] == b'[' && bytes[bytes.len() - 1] == b']' {
+        out = bytes[1..bytes.len() - 1].to_vec();
+    } else if bytes.len() >= 2 {
         let q = bytes[0];
         if (q == b'"' || q == b'`' || q == b'\'') && bytes[bytes.len() - 1] == q {
             let inner = &bytes[1..bytes.len() - 1];
@@ -198,6 +200,7 @@ fn parse_parameter_number(text: &str) -> Option<i64> {
 #[allow(dead_code)]
 struct Checker<'a> {
     spec: &'a GrammarSpec,
+    profile: DialectProfile,
     tokens: &'a [Token],
     nodes: &'a [Node],
     error: String,
@@ -303,7 +306,12 @@ struct ParsedBound {
 }
 
 impl<'a> Checker<'a> {
-    fn new(spec: &'a GrammarSpec, tokens: &'a [Token], nodes: &'a [Node]) -> Self {
+    fn new(
+        spec: &'a GrammarSpec,
+        tokens: &'a [Token],
+        nodes: &'a [Node],
+        profile: DialectProfile,
+    ) -> Self {
         let mut by_name: HashMap<&str, u32> = HashMap::with_capacity(spec.rule_names.len());
         for (i, &name) in spec.rule_names.iter().enumerate() {
             by_name.insert(name, i as u32);
@@ -341,6 +349,7 @@ impl<'a> Checker<'a> {
         }
         Self {
             spec,
+            profile,
             tokens,
             nodes,
             error: String::new(),
@@ -439,7 +448,9 @@ impl<'a> Checker<'a> {
         if kind == NodeKind::Rule {
             let id = rule_id;
             if id == self.id_ColumnDefinition && self.has_id(id) {
-                if !self.check_column_definition(node) {
+                if self.profile != DialectProfile::Sqlite
+                    && !self.check_column_definition(node)
+                {
                     return false;
                 }
             } else if id == self.id_InsertStatement && self.has_id(id) {
@@ -450,6 +461,7 @@ impl<'a> Checker<'a> {
                 && (id == self.id_CascadeKeyAction
                     || id == self.id_SetNullKeyAction
                     || id == self.id_SetDefaultKeyAction)
+                && self.profile != DialectProfile::Sqlite
             {
                 return self.reject(
                     "FOREIGN KEY constraints cannot use CASCADE, SET NULL or SET DEFAULT",
@@ -484,6 +496,7 @@ impl<'a> Checker<'a> {
             } else if id == self.id_OverClause
                 && self.has_id(id)
                 && inside_window_definition
+                && self.profile != DialectProfile::Sqlite
             {
                 return self.reject("window functions are not allowed in window definitions");
             }
@@ -562,7 +575,10 @@ impl<'a> Checker<'a> {
         let elements = rule_body_elements(self.nodes, node);
         let or_action = self.optional_direct_rule(&elements, self.id_OrAction);
         let on_conflict = self.optional_direct_rule(&elements, self.id_OnConflictClause);
-        if or_action.is_some() && on_conflict.is_some() {
+        if self.profile != DialectProfile::Sqlite
+            && or_action.is_some()
+            && on_conflict.is_some()
+        {
             return self.reject(
                 "You can not provide both OR REPLACE|IGNORE and an ON CONFLICT clause, please remove the first if you want to have more granular control",
             );
@@ -620,13 +636,26 @@ impl<'a> Checker<'a> {
                 ""
             }
         };
-        if !parse_parameter_number(text).map_or(false, |value| value > 0) {
+        let valid = match parse_parameter_number(text) {
+            Some(value) => {
+                if profile_config(self.profile).sqlite_semantic_policy {
+                    value >= 0
+                } else {
+                    value > 0
+                }
+            }
+            None => false,
+        };
+        if !valid {
             return self.reject("Parameter numbers must be greater than 0");
         }
         true
     }
 
     fn check_function_argument_list(&mut self, node: NodeId) -> bool {
+        if profile_config(self.profile).sqlite_semantic_policy {
+            return true;
+        }
         let elements = rule_body_elements(self.nodes, node);
         if elements.len() < 2 {
             return true;
@@ -706,6 +735,9 @@ impl<'a> Checker<'a> {
     }
 
     fn check_with_clause(&mut self, node: NodeId) -> bool {
+        if profile_config(self.profile).sqlite_semantic_policy {
+            return true;
+        }
         let mut statements = Vec::new();
         self.collect_with_statements(node, &mut statements, true);
         let mut seen: BTreeSet<String> = BTreeSet::new();
@@ -1289,7 +1321,9 @@ impl<'a> Checker<'a> {
         if !self.walk_global(root, false) {
             return false;
         }
-        if !self.walk_scoped(root, None) {
+        if !profile_config(self.profile).sqlite_semantic_policy
+            && !self.walk_scoped(root, None)
+        {
             return false;
         }
         true
@@ -1305,7 +1339,29 @@ pub fn validate_semantics(
     root: NodeId,
     error_message: &mut String,
 ) -> bool {
-    let mut checker = Checker::new(spec, tokens, nodes);
+    validate_semantics_with_profile(
+        spec,
+        tokens,
+        nodes,
+        root,
+        error_message,
+        DialectProfile::DuckDb,
+    )
+}
+
+/// Profile-aware parser-stage validation.  The SQLite profile skips the
+/// DuckDB-specific PEGTransformer checks that SQLite's parser accepts as
+/// syntax (see docs/SQLITE-SUPERSET.md); the qualified UPDATE SET target check
+/// is kept because SQLite itself rejects qualified SET targets.
+pub fn validate_semantics_with_profile(
+    spec: &GrammarSpec,
+    tokens: &[Token],
+    nodes: &[Node],
+    root: NodeId,
+    error_message: &mut String,
+    profile: DialectProfile,
+) -> bool {
+    let mut checker = Checker::new(spec, tokens, nodes, profile);
     if !checker.run(root) {
         *error_message = checker.error.clone();
         return false;
@@ -1387,5 +1443,83 @@ mod tests {
             err,
             "FOREIGN KEY constraints cannot use CASCADE, SET NULL or SET DEFAULT"
         );
+    }
+}
+
+#[cfg(test)]
+mod profile_policy_tests {
+    use super::*;
+    use crate::types::DialectProfile;
+
+    #[test]
+    fn normalize_identifier_text_unquotes_bracket_identifiers() {
+        assert_eq!(normalize_identifier_text("[Col One]"), "col one");
+    }
+
+    #[test]
+    fn sqlite_profile_relaxes_column_type_and_fk_action_checks() {
+        static RULE_NAMES: [&str; 3] = ["ColumnDefinition", "Type", "CascadeKeyAction"];
+        let spec = GrammarSpec {
+            literals: &[],
+            max_literal_length: 0,
+            rule_names: &RULE_NAMES,
+        };
+        let tokens = vec![
+            Token {
+                token_type: crate::types::TokenType::Identifier,
+                text: "a".to_string(),
+                length: 1,
+                ..Token::default()
+            },
+            Token::default(),
+        ];
+        // ColumnDefinition (rule 0) with an empty body.
+        let mut nodes: Vec<Node> = Vec::new();
+        let seq = 0usize;
+        nodes.push(Node::new(NodeKind::Sequence, 0, 0, 0, 0, vec![]));
+        let rule = 1usize;
+        nodes.push(Node::new(NodeKind::Rule, 0, 0, 0, 0, vec![seq]));
+        let mut err = String::new();
+        assert!(!validate_semantics_with_profile(
+            &spec,
+            &tokens,
+            &nodes,
+            rule,
+            &mut err,
+            DialectProfile::DuckDb,
+        ));
+        err.clear();
+        assert!(validate_semantics_with_profile(
+            &spec,
+            &tokens,
+            &nodes,
+            rule,
+            &mut err,
+            DialectProfile::Sqlite,
+        ));
+
+        // CascadeKeyAction (rule 2).
+        let body = 0usize;
+        nodes.push(Node::new(NodeKind::Literal, 0, 1, 0, 1, vec![]));
+        let cascade_rule = nodes.len();
+        nodes.push(Node::new(NodeKind::Rule, 2, 0, 0, 1, vec![body]));
+        let mut err = String::new();
+        assert!(!validate_semantics_with_profile(
+            &spec,
+            &tokens,
+            &nodes,
+            cascade_rule,
+            &mut err,
+            DialectProfile::DuckDb,
+        ));
+        err.clear();
+        assert!(validate_semantics_with_profile(
+            &spec,
+            &tokens,
+            &nodes,
+            cascade_rule,
+            &mut err,
+            DialectProfile::Sqlite,
+        ));
     }
 }

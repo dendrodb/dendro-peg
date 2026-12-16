@@ -1,0 +1,47 @@
+# SQLite superset profile smoke statements (drawn from SQLite 3.50.4-legal corpus rows).
+# Every row is ACCEPTed by the sqlite profile (C++ and Rust); DuckDB profile keeps its own behavior.
+CREATE TABLE test1 (id INTEGER, name TEXT, price REAL) STRICT
+CREATE TABLE IF NOT EXISTS t(a INTEGER PRIMARY KEY AUTOINCREMENT) WITHOUT ROWID
+CREATE TABLE t (id INTEGER PRIMARY KEY, name)
+CREATE TABLE t(a INTEGER PRIMARY KEY DESC)
+CREATE TABLE t_pkc(a, PRIMARY KEY(a COLLATE NOCASE))
+CREATE TABLE t_pkd(a, PRIMARY KEY(a COLLATE NOCASE DESC))
+CREATE TABLE t_uqc(a, UNIQUE(a COLLATE NOCASE))
+CREATE TABLE t(a INT, b TEXT NOT NULL ON CONFLICT IGNORE)
+CREATE TABLE t(a INT, b TEXT NOT NULL, c INT AS (a + 1)) STRICT
+CREATE TABLE t(id INTEGER PRIMARY KEY ON CONFLICT IGNORE, v INT)
+CREATE TABLE child_deferred(id INTEGER PRIMARY KEY, pid INT, FOREIGN KEY(pid) REFERENCES parent(id) DEFERRABLE INITIALLY DEFERRED)
+CREATE TABLE children(parent_id REFERENCES PARENTS(id) ON DELETE CASCADE)
+CREATE TABLE test5 (id INTEGER, data ANY) STRICT
+CREATE TABLE t (true INTEGER, false INTEGER, b INTEGER, PRIMARY KEY (true, b), UNIQUE (false, b))
+CREATE TABLE true (id INTEGER, value TEXT)
+INSERT INTO true (id, value) VALUES (1, true) RETURNING id, value
+create table ''('' INTEGER) strict
+CREATE TABLE t ( a INTEGER CONSTRAINT c PRIMARY KEY, b, d CONSTRAINT e )
+CREATE TRIGGER audit_parent_delete AFTER DELETE ON parents BEGIN INSERT INTO audit VALUES(old.id); END
+CREATE TRIGGER trg AFTER UPDATE OF pid ON child_deferred BEGIN INSERT INTO child_immediate VALUES (NEW.id + 1000, NEW.pid); END
+CREATE TRIGGER trg BEFORE UPDATE ON t BEGIN SELECT 1; END
+PRAGMA foreign_keys = ON
+PRAGMA foreign_keys=ON
+PRAGMA journal_mode='MVCC'
+PRAGMA wal_checkpoint(TRUNCATE)
+SAVEPOINT inner
+RELEASE outer
+ROLLBACK TO inner
+UPDATE OR IGNORE t SET id = 2 WHERE id = 1
+UPDATE OR REPLACE t SET b = NULL
+INSERT OR FAIL INTO t(id,a,x) VALUES(1,99,999) ON CONFLICT(id) DO UPDATE SET id=2 WHERE a < '2'
+INSERT INTO t_upnulls VALUES (1) ON CONFLICT (a NULLS FIRST) DO NOTHING
+INSERT INTO nc VALUES ('aLiCe', 2) ON CONFLICT(name COLLATE NOCASE) DO UPDATE SET v = excluded.v
+INSERT INTO it VALUES ('x',2) ON CONFLICT(lower(name)) DO UPDATE SET v = excluded.v
+INSERT INTO qt VALUES (1,'new') ON CONFLICT(qt.a) DO UPDATE SET b = excluded.b
+SELECT id, name, score FROM clear_me INDEXED BY clear_me_name
+select users.first_name, products.name from users join products where products.id = 1 limit 2
+select u.first_name, u.last_name, p.name from users u join users u2 using(id) join [products] p using(`id`) limit 3
+select `users`.id from [users] where users.[id] = 5
+select null is null, (1 / 0) is null, null is (1 / 0), (1 / 0) is (1 / 0)
+CREATE INDEX temp.temp_items_value ON temp_items(value)
+CREATE INDEX aux.i2 ON t2 ((main.t2.b + 1))
+CREATE UNIQUE INDEX t_x ON t (x COLLATE BINARY)
+CREATE VIEW v_vb([col one]) AS SELECT a FROM t_vb
+SELECT [col one] FROM v_vb

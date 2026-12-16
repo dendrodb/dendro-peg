@@ -58,10 +58,49 @@ implementation/API notes rather than parser deviations:
    mask bypass, and duplicate scientific-notation rejection.  Runtime unit
    tests document these.
 
+## Phase 3 SQLite superset profile notes/deviations
+
+The `sqlite` profile is implemented without changing duckdb profile behavior
+(0-diff baseline reports remain: `reports/fidelity_4628.json`,
+`reports/fidelity_4628_rust.json`).  SQLite profile-specific notes:
+
+1. **Bracket identifier lexical ambiguity**: SQLite treats `[...]` as a quoted
+   identifier while DuckDB uses brackets for lists/slices and empty array
+   bounds (`INT[]`).  The profile-gated lexer therefore tokenizes a bracket as
+   a SQLite identifier unless the content contains `,`/`:` or is empty; the
+   latter keeps standard DuckDB bracket tokenization.  This accepts all SQLite
+   bracket identifiers in the corpus and all DuckDB feature-smoke bracket
+   lists/slices/array bounds; it is deterministic and implemented in the
+   tokenizer profile config (C++ and Rust identical).
+2. **SQLite parser-stage policy**: the sqlite profile skips DuckDB
+   PEGTransformer semantics that SQLite accepts as syntax (typeless columns,
+   OR+ON CONFLICT, FK CASCADE/SET NULL/SET DEFAULT, duplicate CTE names, `?0`,
+   DISTINCT/ALL arity, window checks).  The qualified UPDATE SET target check is
+   kept in both profiles because SQLite itself rejects `SET t.col = ...`
+   (one of the 7 SQLite syntax-error rows).  The check itself remains
+   DuckDB-compatible; only the policy gate differs by profile.
+3. **Generated C++ SQLite namespace**: the sqlite C++ generated parser uses
+   namespace `dendro_peg_generated_sqlite` so `build/peg-cli` can link both
+   profiles and dispatch `--profile duckdb|sqlite`.  The duckdb generated C++
+   artifacts are unchanged byte-for-byte (`dendro_peg_generated` namespace).
+4. **Rust parser crate layout**: `crates/parser` includes both generated Rust
+   modules (`generated` for duckdb and `generated_sqlite` for sqlite) and
+   re-exports sqlite entry points (`parse_sql_sqlite`, `parse_sql_bytes_sqlite`,
+   `grammar_spec_sqlite`).  `peg-cli-rust` supports `--profile duckdb|sqlite`;
+   C++ `peg-cli` does the same.
+5. **Keyword category overlap**: overlay keyword additions (e.g. `TRUE`/`FALSE`
+   as column-name keywords, `ANY` as type-name keyword) intentionally merge
+   category flags via the existing `KeywordMaps` derivation; the duckdb
+   profile keeps the pristine keyword maps/identifiers.
+6. **Overlay keyword/profile isolation**: `scripts/regen.sh` no longer passes
+   `grammar/overlays` to the duckdb profile; sqlite overlays are loaded only
+   for `--profile sqlite`.  Existing duckdb generated artifacts and fidelity
+   reports remain reproducible and 0-diff.
+
 ## Still unimplemented (unchanged scope)
 
-- DuckDB AST / SQLStatement transformer output and AST golden oracle.
-- Actual SQLite dialect overlay implementation / runtime dialect profile
-  selection (typeless columns, STRICT/AUTOINCREMENT, triggers, pragma, bracket
-  identifier lexer profile, etc. remain Phase 2/3 work from the ADR).
+- DuckDB/SQLite AST / SQLStatement transformer output and AST golden oracle
+  (current profiles are recognition + parser-stage validation only).
+- SQLite AST/affinity mapping for typeless columns, table options, conflict
+  clauses, etc.
 - SQL execution / binding.
