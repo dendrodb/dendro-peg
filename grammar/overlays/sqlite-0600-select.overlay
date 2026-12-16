@@ -1,0 +1,26 @@
+# SQLite SELECT / FROM / JOIN / IS / INDEX extensions.
+#
+# 1) INDEXED BY <index> / NOT INDEXED table hints.  The hint is tried before
+#    the implicit alias so "FROM t INDEXED BY i" does not consume INDEXED as
+#    an alias; ordinary DuckDB aliases still match the same TableAlias rule.
+add-rule SqliteTableIndexHint <- 'INDEXED' 'BY' Identifier / 'NOT' 'INDEXED'
+add-rule SqliteTableAliasAndHint <- SqliteTableIndexHint TableAlias? / TableAlias SqliteTableIndexHint?
+replace-rule BaseTableRef <- TableAliasColon? BaseTableName SqliteTableAliasAndHint? AtClause? SampleClause?
+#
+# 2) SQLite allows JOIN without ON/USING (SQLite treats it as a cross/inner
+#    join).  Appended after all existing JoinClause alternatives, so
+#    DuckDB-valid JOIN ... ON/USING/CROSS/NATURAL/BY paths are unchanged.
+add-rule SqliteJoinClause <- Asof? JoinType? 'JOIN' TableRef
+add-choice JoinClause <- SqliteJoinClause
+#
+# 3) SQLite permits `expr IS expr` / `expr IS NOT expr` with a general
+#    right-hand operand (DuckDB only allows NULL/TRUE/FALSE/UNKNOWN literals).
+add-rule SqliteIsTest <- 'IS' 'NOT'? IsDistinctFromExpression
+add-choice IsTest <- SqliteIsTest
+#
+# 4) CREATE INDEX with a schema-qualified index name ([schema.]index).
+#    Appended to CreateStatementVariation; ordinary CREATE INDEX keeps the
+#    existing alternative.
+add-rule SqliteQualifiedIndexName <- Identifier ('.' Identifier)?
+add-rule SqliteCreateIndexStmt <- UniqueIndex? 'INDEX' IndexConcurrently? IfNotExists? SqliteQualifiedIndexName? 'ON' BaseTableName IndexType? Parens(List(IndexElement)) WithList? WhereClause?
+add-choice CreateStatementVariation <- SqliteCreateIndexStmt

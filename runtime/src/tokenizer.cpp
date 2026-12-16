@@ -13,6 +13,19 @@ namespace dendro_peg {
 
 namespace {
 
+const ProfileConfig kProfileConfigs[] = {
+    {DialectProfile::DUCKDB, "duckdb", false, false},
+    {DialectProfile::SQLITE, "sqlite", true, true},
+};
+
+}  // namespace
+
+ProfileConfig profile_config(DialectProfile profile) {
+    return kProfileConfigs[static_cast<uint8_t>(profile)];
+}
+
+namespace {
+
 inline bool is_newline(char c) { return c == '\n' || c == '\r'; }
 
 inline bool is_space(char c) {
@@ -190,13 +203,33 @@ bool is_empty_quoted_identifier(const std::string& sql, size_t start, size_t end
                                 TokenType type) {
     if (type != TokenType::IDENTIFIER || end != start + 2) return false;
     return (sql[start] == '"' && sql[start + 1] == '"') ||
-           (sql[start] == '`' && sql[start + 1] == '`');
+           (sql[start] == '`' && sql[start + 1] == '`') ||
+           (sql[start] == '[' && sql[start + 1] == ']');
 }
 
 class ParserTokenizer {
 public:
-    ParserTokenizer(const std::string& sql_p, const GrammarSpec& spec_p)
-        : sql(sql_p), spec(spec_p) {}
+    ParserTokenizer(const std::string& sql_p, const GrammarSpec& spec_p,
+                    DialectProfile profile_p = DialectProfile::DUCKDB)
+        : sql(sql_p), spec(spec_p), profile(profile_p) {}
+
+    // Lexer-profile bracket-token disambiguation: SQLite treats any `[ ... ]`
+    // as a quoted identifier; DuckDB uses brackets for list/slice expressions.
+    // In the SQLite superset profile we emit a bracket identifier unless the
+    // content contains DuckDB list/slice punctuation (`,` or `:`), in which
+    // case standard DuckDB bracket tokenization is kept.
+    bool should_tokenize_bracket_identifier(size_t pos) const {
+        if (!profile_config(profile).bracket_identifiers) return false;
+        size_t idx = pos + 1;
+        while (idx < sql.size() && sql[idx] != ']') ++idx;
+        if (idx >= sql.size()) return true;
+        // Empty brackets are DuckDB array bounds (`INT[]`), not identifiers.
+        if (idx == pos + 1) return false;
+        for (size_t j = pos + 1; j < idx; ++j) {
+            if (sql[j] == ',' || sql[j] == ':') return false;
+        }
+        return true;
+    }
 
     void push_token(size_t start, size_t end, TokenType type, bool unterminated = false) {
         if (type == TokenType::COMMENT && unterminated) {
@@ -319,6 +352,7 @@ public:
         size_t last_pos = 0;
         bool escape_string = false;
         char quoted_identifier_delimiter = '"';
+        char quoted_identifier_close = '"';
         std::string dollar_quote_marker;
         size_t multi_line_comment_depth = 0;
 
@@ -335,6 +369,15 @@ public:
                 if (c == '"' || c == '`') {
                     state = TokenizeState::QUOTED_IDENTIFIER;
                     quoted_identifier_delimiter = c;
+                    quoted_identifier_close = c;
+                    last_pos = i;
+                    break;
+                }
+                if (c == '[' && profile == DialectProfile::SQLITE &&
+                    should_tokenize_bracket_identifier(i)) {
+                    state = TokenizeState::QUOTED_IDENTIFIER;
+                    quoted_identifier_delimiter = '[';
+                    quoted_identifier_close = ']';
                     last_pos = i;
                     break;
                 }
@@ -531,11 +574,12 @@ public:
                 break;
 
             case TokenizeState::QUOTED_IDENTIFIER:
-                i = skip_tokenizer_bytes(sql, i, quoted_identifier_delimiter,
-                                         quoted_identifier_delimiter);
+                i = skip_tokenizer_bytes(sql, i, quoted_identifier_close,
+                                         quoted_identifier_close);
                 c = sql[i];
-                if (c == quoted_identifier_delimiter) {
-                    if (i + 1 < sql.size() &&
+                if (c == quoted_identifier_close) {
+                    if (quoted_identifier_close == quoted_identifier_delimiter &&
+                        i + 1 < sql.size() &&
                         sql[i + 1] == quoted_identifier_delimiter) {
                         ++i;
                     } else {
@@ -629,6 +673,7 @@ public:
 
     const std::string& sql;
     const GrammarSpec& spec;
+    DialectProfile profile;
     std::vector<Token> tokens;
     bool has_block_comment = false;
     size_t last_block_comment_position = 0;
@@ -679,7 +724,12 @@ LiteralInfo lookup_literal(const GrammarSpec& spec, const char* data, size_t len
 }
 
 std::vector<Token> tokenize_sql(const std::string& sql, const GrammarSpec& spec) {
-    ParserTokenizer tokenizer(sql, spec);
+    return tokenize_sql_with_profile(sql, spec, DialectProfile::DUCKDB);
+}
+
+std::vector<Token> tokenize_sql_with_profile(const std::string& sql, const GrammarSpec& spec,
+                                             DialectProfile profile) {
+    ParserTokenizer tokenizer(sql, spec, profile);
     tokenizer.tokenize_internal();
     tokenizer.push_direct("", sql.size(), TokenType::END_OF_INPUT);
     for (auto& token : tokenizer.tokens) {

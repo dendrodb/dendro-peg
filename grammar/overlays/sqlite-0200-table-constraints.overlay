@@ -1,0 +1,40 @@
+# SQLite CREATE TABLE table options and column/table constraint syntax.
+#
+# 1) Table options after the column list: STRICT / WITHOUT ROWID (comma
+#    separated, SQLite allows both orders).  Attached to CreateColumnList so
+#    CREATE TABLE ... AS SELECT keeps the pristine rule shape.
+add-rule SqliteWithoutRowidOption <- 'WITHOUT' 'ROWID'
+add-rule SqliteStrictOption <- 'STRICT'
+add-rule SqliteTableOption <- SqliteWithoutRowidOption / SqliteStrictOption
+add-rule SqliteTableOptions <- SqliteTableOption (',' SqliteTableOption)*
+replace-rule CreateColumnList <- Parens(CreateTableColumnList?) PartitionSortedOptions? WithList? SqliteTableOptions?
+#
+# 2) SQLite column constraint extensions:
+#    - PRIMARY KEY [ASC|DESC] [ON CONFLICT action] [AUTOINCREMENT]
+#    - UNIQUE [ON CONFLICT action]
+#    - NOT NULL [ON CONFLICT action]
+#    - bare CONSTRAINT <name> (SQLite accepts a named constraint with no element)
+add-rule SqliteAutoincrement <- 'AUTOINCREMENT'
+add-rule SqliteSortOrder <- 'ASC' / 'DESC'
+add-rule SqliteConflictAction <- 'ROLLBACK' / 'ABORT' / 'FAIL' / 'IGNORE' / 'REPLACE'
+add-rule SqliteConflictClause <- 'ON' 'CONFLICT' SqliteConflictAction
+add-rule SqliteCollateClause <- 'COLLATE' Identifier
+add-rule SqliteIndexedColumn <- ColId SqliteCollateClause? SqliteSortOrder?
+add-rule SqliteIndexedColumnList <- Parens(List(SqliteIndexedColumn))
+replace-rule PrimaryKeyConstraint <- 'PRIMARY' 'KEY' SqliteSortOrder? SqliteConflictClause? SqliteAutoincrement?
+replace-rule UniqueConstraint <- 'UNIQUE' SqliteConflictClause?
+replace-rule NotNullColumnConstraint <- 'NOT' 'NULL' SqliteConflictClause?
+add-rule SqliteBareConstraintName <- ConstraintNameClause
+add-choice ColumnConstraint <- SqliteBareConstraintName
+#
+# 3) SQLite table constraints allow indexed-column expressions
+#    (COLLATE + ASC/DESC) and ON CONFLICT clauses on PRIMARY KEY/UNIQUE.
+replace-rule TopPrimaryKeyConstraint <- 'PRIMARY' 'KEY' SqliteIndexedColumnList SqliteConflictClause?
+replace-rule TopUniqueConstraint <- 'UNIQUE' SqliteIndexedColumnList SqliteConflictClause?
+#
+# 4) FOREIGN KEY ... [MATCH name] [NOT] DEFERRABLE [INITIALLY DEFERRED|IMMEDIATE]
+replace-rule ForeignKeyConstraint <- 'REFERENCES' BaseTableName Parens(ColumnList)? KeyActions? SqliteForeignKeySuffix*
+add-rule SqliteForeignKeySuffix <- SqliteForeignKeyMatch / SqliteDeferrableClause
+add-rule SqliteForeignKeyMatch <- 'MATCH' ColIdOrString
+add-rule SqliteDeferrableClause <- 'NOT'? 'DEFERRABLE' SqliteInitiallyClause?
+add-rule SqliteInitiallyClause <- 'INITIALLY' ('DEFERRED' / 'IMMEDIATE')

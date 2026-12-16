@@ -4,7 +4,9 @@
 //!   src/parser/peg/matcher_token.hpp (token construction/flags)
 //! DuckDB is MIT licensed; see NOTICE and grammar/duckdb-v2.0.1/LICENSE-DUCKDB.
 
-use crate::types::{GrammarSpec, LiteralInfo, ParseError, Token, TokenType};
+use crate::types::{
+    profile_config, DialectProfile, GrammarSpec, LiteralInfo, ParseError, Token, TokenType,
+};
 
 #[inline]
 fn is_newline(c: u8) -> bool {
@@ -179,25 +181,54 @@ fn is_empty_quoted_identifier(
     }
     (sql.get(start) == Some(&b'"') && sql.get(start + 1) == Some(&b'"'))
         || (sql.get(start) == Some(&b'`') && sql.get(start + 1) == Some(&b'`'))
+        || (sql.get(start) == Some(&b'[') && sql.get(start + 1) == Some(&b']'))
 }
 
 struct ParserTokenizer<'a> {
     sql: &'a [u8],
     spec: &'a GrammarSpec,
+    profile: DialectProfile,
     tokens: Vec<Token>,
     has_block_comment: bool,
     last_block_comment_position: usize,
 }
 
 impl<'a> ParserTokenizer<'a> {
-    fn new(sql: &'a [u8], spec: &'a GrammarSpec) -> Self {
+    fn new_with_profile(sql: &'a [u8], spec: &'a GrammarSpec, profile: DialectProfile) -> Self {
         Self {
             sql,
             spec,
+            profile,
             tokens: Vec::new(),
             has_block_comment: false,
             last_block_comment_position: 0,
         }
+    }
+
+    /// Lexer-profile bracket-token disambiguation.
+    ///
+    /// SQLite treats any `[ ... ]` as a delimited identifier.  DuckDB uses
+    /// `[` / `]` for list literals and slice indexing.  In the SQLite superset
+    /// profile we emit a bracket-quoted identifier unless the bracketed text
+    /// contains DuckDB list/slice punctuation (`,` or `:`), in which case the
+    /// standard DuckDB bracket tokenization is kept.  This is a deterministic
+    /// lexer-profile rule, not a parser branch.
+    fn should_tokenize_bracket_identifier(&self, pos: usize) -> bool {
+        if !profile_config(self.profile).bracket_identifiers {
+            return false;
+        }
+        let len = self.sql.len();
+        let mut idx = pos + 1;
+        while idx < len && self.sql[idx] != b']' {
+            idx += 1;
+        }
+        if idx >= len {
+            // Let the quoted-identifier state produce the unterminated error.
+            return true;
+        }
+        let content = &self.sql[pos + 1..idx];
+        // Empty brackets are DuckDB array bounds (`INT[]`), not identifiers.
+        !content.is_empty() && !(content.contains(&b',') || content.contains(&b':'))
     }
 
     fn slice_text(&self, start: usize, end: usize) -> String {
@@ -392,6 +423,7 @@ impl<'a> ParserTokenizer<'a> {
         let mut last_pos = 0usize;
         let mut escape_string = false;
         let mut quoted_identifier_delimiter = b'"';
+        let mut quoted_identifier_close = b'"';
         let mut dollar_quote_marker = String::new();
         let mut multi_line_comment_depth = 0usize;
 
@@ -407,6 +439,15 @@ impl<'a> ParserTokenizer<'a> {
                     } else if c == b'"' || c == b'`' {
                         state = TokenizeState::QuotedIdentifier;
                         quoted_identifier_delimiter = c;
+                        quoted_identifier_close = c;
+                        last_pos = i;
+                    } else if c == b'['
+                        && self.profile == DialectProfile::Sqlite
+                        && self.should_tokenize_bracket_identifier(i)
+                    {
+                        state = TokenizeState::QuotedIdentifier;
+                        quoted_identifier_delimiter = b'[';
+                        quoted_identifier_close = b']';
                         last_pos = i;
                     } else if c == b';' {
                         self.on_statement_end(i);
@@ -588,12 +629,15 @@ impl<'a> ParserTokenizer<'a> {
                     i = skip_tokenizer_bytes(
                         self.sql,
                         i,
-                        quoted_identifier_delimiter,
-                        quoted_identifier_delimiter,
+                        quoted_identifier_close,
+                        quoted_identifier_close,
                     );
                     c = self.sql[i];
-                    if c == quoted_identifier_delimiter {
-                        if i + 1 < len && self.sql[i + 1] == quoted_identifier_delimiter {
+                    if c == quoted_identifier_close {
+                        if quoted_identifier_close == quoted_identifier_delimiter
+                            && i + 1 < len
+                            && self.sql[i + 1] == quoted_identifier_delimiter
+                        {
                             i += 1;
                         } else {
                             self.push_token(last_pos, i + 1, TokenType::Identifier, false)?;
@@ -737,8 +781,18 @@ pub fn lookup_literal(spec: &GrammarSpec, data: &[u8]) -> LiteralInfo {
 /// appending an `END_OF_INPUT` sentinel token and filling literal/final-flag
 /// fields.
 pub fn tokenize_sql(sql: &str, spec: &GrammarSpec) -> Result<Vec<Token>, ParseError> {
+    tokenize_sql_with_profile(sql, spec, DialectProfile::DuckDb)
+}
+
+/// Profile-aware variant of [`tokenize_sql`]; the profile only gates the
+/// explicit lexer extension settings in `PROFILE_CONFIGS`.
+pub fn tokenize_sql_with_profile(
+    sql: &str,
+    spec: &GrammarSpec,
+    profile: DialectProfile,
+) -> Result<Vec<Token>, ParseError> {
     let bytes = sql.as_bytes();
-    let mut tokenizer = ParserTokenizer::new(bytes, spec);
+    let mut tokenizer = ParserTokenizer::new_with_profile(bytes, spec, profile);
     tokenizer.tokenize_internal()?;
     tokenizer.push_direct(String::new(), bytes.len(), TokenType::EndOfInput);
     for token in &mut tokenizer.tokens {
@@ -974,5 +1028,66 @@ mod tests {
         assert_eq!(tokens[1].token_type, TokenType::StringLiteral);
         assert!(tokens[1].unterminated);
         assert_eq!(tokens[1].text, "$$abc");
+    }
+}
+
+#[cfg(test)]
+mod profile_tests {
+    use super::*;
+    use crate::types::{DialectProfile, LiteralEntry, GrammarSpec};
+
+    // Grammar literal tables are sorted by canonical lowercase text.
+    static LITERALS: [LiteralEntry; 2] = [
+        LiteralEntry { text: "from", id: 2, flags: 1 },
+        LiteralEntry { text: "select", id: 1, flags: 1 },
+    ];
+    static RULE_NAMES: [&str; 0] = [];
+    static SPEC: GrammarSpec = GrammarSpec {
+        literals: &LITERALS,
+        max_literal_length: 6,
+        rule_names: &RULE_NAMES,
+    };
+
+    #[test]
+    fn sqlite_profile_tokenizes_bracket_identifiers_and_keeps_duckdb_lists() {
+        let tokens =
+            tokenize_sql_with_profile("SELECT [col one] FROM [users]", &SPEC, DialectProfile::Sqlite)
+                .unwrap();
+        let texts: Vec<(&str, TokenType)> = tokens
+            .iter()
+            .map(|t| (t.text.as_str(), t.token_type))
+            .collect();
+        assert_eq!(
+            texts,
+            vec![
+                ("SELECT", TokenType::Keyword),
+                ("[col one]", TokenType::Identifier),
+                ("FROM", TokenType::Keyword),
+                ("[users]", TokenType::Identifier),
+                ("", TokenType::EndOfInput),
+            ]
+        );
+        // The DuckDB profile never emits bracket identifiers.
+        let duck = tokenize_sql("SELECT [col one] FROM [users]", &SPEC).unwrap();
+        assert_eq!(duck[1].text, "[");
+        assert_eq!(duck[1].token_type, TokenType::Operator);
+        // DuckDB list/slice punctuation and empty array bounds keep standard
+        // bracket tokenization even in the SQLite superset profile.
+        for sql in ["SELECT [1,2,3][1:2]", "SELECT x INT[]", "SELECT [a]"] {
+            let tokens =
+                tokenize_sql_with_profile(sql, &SPEC, DialectProfile::Sqlite).unwrap();
+            if sql.contains(',') || sql.contains(':') || sql.contains("[]") {
+                assert!(tokens.iter().any(|t| t.text == "["), "sql {:?}", sql);
+                assert!(tokens.iter().any(|t| t.text == "]"), "sql {:?}", sql);
+            }
+        }
+        // Empty brackets stay DuckDB array bounds (`INT[]`/`[]`), not an
+        // empty SQLite identifier.
+        let tokens =
+            tokenize_sql_with_profile("SELECT [] FROM t", &SPEC, DialectProfile::Sqlite).unwrap();
+        assert_eq!(tokens[1].text, "[");
+        assert_eq!(tokens[1].token_type, TokenType::Operator);
+        assert_eq!(tokens[2].text, "]");
+        assert_eq!(tokens[2].token_type, TokenType::Operator);
     }
 }

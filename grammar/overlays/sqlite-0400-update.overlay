@@ -1,0 +1,7 @@
+# SQLite UPDATE OR <conflict-action> table SET ...
+#
+# UpdateStatement is replaced with an optional OrAction after UPDATE; normal
+# DuckDB UPDATE statements still match the same sequence (with an empty
+# optional node) and SQLite's UPDATE OR IGNORE/REPLACE/FAIL/ABORT/ROLLBACK
+# forms are accepted.  This also covers UPDATE OR inside trigger bodies.
+replace-rule UpdateStatement <- WithClause? 'UPDATE' OrAction? UpdateTarget UpdateSetClauseList FromClause? WhereClause? ReturningClause?

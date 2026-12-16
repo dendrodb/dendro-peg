@@ -1,0 +1,8 @@
+# SQLite PRAGMA values: ON/OFF (and the existing expression values).
+#
+# Only the PRAGMA assignment context is widened; ON/OFF are not added to the
+# general Expression grammar so JOIN ... ON and ON CONFLICT keep their paths.
+add-rule SqlitePragmaKeywordValue <- 'ON' / 'OFF'
+add-rule SqlitePragmaValue <- SqlitePragmaKeywordValue / Expression
+add-rule SqlitePragmaValueList <- List(SqlitePragmaValue)
+replace-rule PragmaAssign <- SettingName '=' SqlitePragmaValueList

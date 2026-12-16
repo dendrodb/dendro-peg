@@ -59,6 +59,70 @@ impl ParseOutcome {
     }
 }
 
+/// Compile-time dialect profile for a generated parser.
+///
+/// The profile gates only explicit, documented runtime behavior: lexical
+/// extensions (e.g. SQLite bracket-quoted identifiers) and parser-stage
+/// semantic checks.  Grammar syntax itself still comes entirely from the
+/// generated PEG tables/overlay pipeline.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+#[repr(u8)]
+pub enum DialectProfile {
+    DuckDb = 0,
+    Sqlite = 1,
+}
+
+impl DialectProfile {
+    pub fn as_str(self) -> &'static str {
+        match self {
+            DialectProfile::DuckDb => "duckdb",
+            DialectProfile::Sqlite => "sqlite",
+        }
+    }
+
+    pub fn parse_name(name: &str) -> Option<Self> {
+        match name {
+            "duckdb" => Some(DialectProfile::DuckDb),
+            "sqlite" => Some(DialectProfile::Sqlite),
+            _ => None,
+        }
+    }
+}
+
+/// Explicit profile-gated lexer / parser-stage configuration table.  Keeping
+/// the switches in one const table makes profile differences auditable and
+/// generated code selects a row by passing its `DialectProfile` to the runtime.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub struct ProfileConfig {
+    pub profile: DialectProfile,
+    pub name: &'static str,
+    /// SQLite bracket-quoted identifiers (`[name]`) in the tokenizer and
+    /// identifier matchers.
+    pub bracket_identifiers: bool,
+    /// Relax DuckDB PEGTransformer parser-stage semantic checks that SQLite's
+    /// parser accepts as syntax.
+    pub sqlite_semantic_policy: bool,
+}
+
+pub const PROFILE_CONFIGS: [ProfileConfig; 2] = [
+    ProfileConfig {
+        profile: DialectProfile::DuckDb,
+        name: "duckdb",
+        bracket_identifiers: false,
+        sqlite_semantic_policy: false,
+    },
+    ProfileConfig {
+        profile: DialectProfile::Sqlite,
+        name: "sqlite",
+        bracket_identifiers: true,
+        sqlite_semantic_policy: true,
+    },
+];
+
+pub fn profile_config(profile: DialectProfile) -> ProfileConfig {
+    PROFILE_CONFIGS[profile as usize]
+}
+
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 #[repr(u8)]
 pub enum TokenType {

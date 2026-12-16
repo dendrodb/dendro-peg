@@ -1,10 +1,12 @@
 //! PEG parse engine entry point and parse-tree helpers.
 
-use crate::checks::validate_semantics;
+use crate::checks::validate_semantics_with_profile;
 use crate::matchers::MatchState;
 use crate::normalize::normalize_sql_bytes;
-use crate::tokenizer::tokenize_sql;
-use crate::types::{GrammarSpec, Node, NodeId, NodeKind, ParseOutcome, RootMatcher, Token};
+use crate::tokenizer::tokenize_sql_with_profile;
+use crate::types::{
+    DialectProfile, GrammarSpec, Node, NodeId, NodeKind, ParseOutcome, RootMatcher, Token,
+};
 use std::collections::HashSet;
 
 fn collect_rules_dfs(
@@ -35,7 +37,18 @@ pub fn parse(
     root: RootMatcher,
     grammar_name: &str,
 ) -> ParseOutcome {
-    parse_bytes(spec, sql.as_bytes(), root, grammar_name)
+    parse_with_profile(spec, sql, root, grammar_name, DialectProfile::DuckDb)
+}
+
+/// Profile-aware variant of [`parse`].
+pub fn parse_with_profile(
+    spec: &GrammarSpec,
+    sql: &str,
+    root: RootMatcher,
+    grammar_name: &str,
+    profile: DialectProfile,
+) -> ParseOutcome {
+    parse_bytes_with_profile(spec, sql.as_bytes(), root, grammar_name, profile)
 }
 
 /// Byte-oriented variant of [`parse`]; handles invalid UTF-8 identically to
@@ -45,6 +58,17 @@ pub fn parse_bytes(
     sql: &[u8],
     root: RootMatcher,
     grammar_name: &str,
+) -> ParseOutcome {
+    parse_bytes_with_profile(spec, sql, root, grammar_name, DialectProfile::DuckDb)
+}
+
+/// Profile-aware byte-oriented parser entry point.
+pub fn parse_bytes_with_profile(
+    spec: &GrammarSpec,
+    sql: &[u8],
+    root: RootMatcher,
+    grammar_name: &str,
+    profile: DialectProfile,
 ) -> ParseOutcome {
     let _ = grammar_name;
     let normalized = match normalize_sql_bytes(sql) {
@@ -61,11 +85,11 @@ pub fn parse_bytes(
             );
         }
     };
-    let tokens = match tokenize_sql(&normalized_str, spec) {
+    let tokens = match tokenize_sql_with_profile(&normalized_str, spec, profile) {
         Ok(tokens) => tokens,
         Err(e) => return ParseOutcome::rejected(e.message, e.syntax_error, Some(e.offset)),
     };
-    let mut state = MatchState::new(spec, &tokens);
+    let mut state = MatchState::new_with_profile(spec, &tokens, profile);
     let root_result = root(&mut state);
     let root_node = match root_result {
         Ok(node) => node,
@@ -89,7 +113,14 @@ pub fn parse_bytes(
         return ParseOutcome::rejected("syntax error", true, Some(offset));
     }
     let mut semantic_error = String::new();
-    if !validate_semantics(spec, &tokens, &state.pool, root_node, &mut semantic_error) {
+    if !validate_semantics_with_profile(
+        spec,
+        &tokens,
+        &state.pool,
+        root_node,
+        &mut semantic_error,
+        profile,
+    ) {
         return ParseOutcome::rejected(semantic_error, true, None);
     }
     ParseOutcome::accepted()

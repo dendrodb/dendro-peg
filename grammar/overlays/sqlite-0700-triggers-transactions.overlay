@@ -1,0 +1,25 @@
+# SQLite CREATE TRIGGER ... BEGIN ...; END and SAVEPOINT/RELEASE/ROLLBACK TO.
+#
+# 1) SQLite trigger bodies are a BEGIN ... END block containing one or more
+#    DML/SELECT statements separated by ';' (tokenizer emits ';' as a
+#    TERMINATOR token with the grammar literal id).  SQLite also supports
+#    WHEN <expr>.  A separate CreateStatementVariation alternative is added
+#    after the DuckDB trigger rule, so DuckDB-valid triggers keep their path.
+add-rule SqliteTriggerWhen <- 'WHEN' Expression
+add-rule SqliteTriggerStatement <- InsertStatement / UpdateStatement / DeleteStatement / SelectStatement
+add-rule SqliteTriggerStatements <- SqliteTriggerStatement (';' SqliteTriggerStatement)* ';'
+add-rule SqliteTriggerBody <- 'BEGIN' SqliteTriggerStatements 'END'
+add-rule SqliteCreateTriggerStmt <- 'TRIGGER' IfNotExists? TriggerName TriggerTiming TriggerEvent 'ON' BaseTableName ReferencingClause? ForEachClause? SqliteTriggerWhen? SqliteTriggerBody
+add-choice CreateStatementVariation <- SqliteCreateTriggerStmt
+#
+# 2) SQLite transaction savepoint statements.  Prepended to Statement because
+#    the CLI shell's bare-expression alternative can otherwise match the
+#    leading keyword as a prefix; each new rule requires its full SQLite form
+#    so existing DuckDB statements fall through unchanged.
+add-rule SqliteTransactionName <- Identifier / 'inner' / 'outer'
+add-rule SqliteSavepointStatement <- 'SAVEPOINT' SqliteTransactionName
+add-rule SqliteReleaseStatement <- 'RELEASE' 'SAVEPOINT'? SqliteTransactionName
+add-rule SqliteRollbackToStatement <- 'ROLLBACK' 'TRANSACTION'? 'TO' 'SAVEPOINT'? SqliteTransactionName
+prepend-choice Statement <- SqliteSavepointStatement
+prepend-choice Statement <- SqliteReleaseStatement
+prepend-choice Statement <- SqliteRollbackToStatement
