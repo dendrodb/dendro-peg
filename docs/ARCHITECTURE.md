@@ -22,22 +22,24 @@ grammar/duckdb-v2.0.1/{statements/*.gram,keywords/*.list}   (pristine vendor, MI
    expand List(D)/Parens(D), reachability from Program, terminal override split
                   │
                   ▼  crates/codegen (Backend trait)
-   C++ backend: generated/*.cpp functions + literal/rule tables
-   Rust backend: reserved for phase 2 (same IR + pipeline)
+   ├─ C++ backend  → generated/duckdb-v2.0.1/duckdb_peg_parser.{hpp,cpp} + runtime/ (C++17)
+   └─ Rust backend → generated-rust/duckdb-v2.0.1/duckdb_peg_parser.rs + crates/runtime + crates/parser
                   │
-                  ▼  runtime/ (C++17)
-   tokenizer port -> atomic special matchers -> PEG engine (packrat + parse tree)
-   -> parser-stage semantic checks (DuckDB PEGTransformer ParserExceptions)
+                  ▼  runtime (two faithful ports of the same DuckDB semantics)
+   normalize/tokenizer → atomic special matchers → PEG engine (packrat + parse tree)
+   → parser-stage semantic checks (DuckDB PEGTransformer ParserExceptions)
                   │
                   ▼
-   cpp/peg_cli.cpp  (--query / --stdin / --stdin-verbose)
+   cpp/peg_cli.cpp (build/peg-cli)       crates/parser/src/bin/peg-cli-rust.rs (build/peg-cli-rust)
 ```
 
-The generated parser never reads `.gram` files at runtime and contains no
+The generated parsers never read `.gram` files at runtime and contain no
 hand-written SQL recognition branches; all syntax acceptance comes from the
-compiled grammar IR.  The runtime contains ports of DuckDB's tokenizer and
-atomic matchers plus the generic PEG engine, with source attribution in each
-file header.
+compiled grammar IR.  Both runtimes contain ports of DuckDB's tokenizer and
+atomic matchers plus the generic PEG engine and parser-stage checks, with
+source attribution in each file header.  The C++ runtime and generated parser
+remain the bootstrap/oracle implementation; the Rust backend and runtime are
+verified against the same unmodified DuckDB CLI and against the C++ runtime.
 
 ## 2. Rust crates
 
@@ -64,8 +66,7 @@ file header.
 ### `crates/codegen` (`dendro-peg-codegen`)
 
 - `backend.rs`: `Backend` trait and `GeneratedFile`; the codegen binary uses
-  `BackendKind::{Cpp, Rust}`.  `Rust` currently returns an explicit error
-  explaining it is reserved for phase 2.
+  `BackendKind::{Cpp, Rust}` and both are implemented.
 - `cpp.rs`: emits `duckdb_peg_parser.cpp/.hpp` and `inlined_grammar.gram`.
   Each non-override rule/expression node becomes a static C++ function; choice
   over literals is compressed into a sorted literal-id set; rules with the
@@ -73,34 +74,64 @@ file header.
   `Identifier`, `ColId`, `CatalogQualification`, `SchemaQualification`,
   `ReservedSchemaQualification`) get a memo wrapper; terminal overrides call
   runtime atomic matchers.
+- `rust.rs`: emits `duckdb_peg_parser.rs` and `inlined_grammar.gram` using the
+  same `collect_rules` reachability walk, `expand_rule`, `LiteralTable`,
+  `KeywordMaps` and terminal overrides as the C++ backend.  Generated rule and
+  expression functions return `Result<Option<NodeId>, ParseError>` (explicit
+  error propagation replaces C++ `ParseError` exceptions), use
+  `MatchState<'_>` (arena `NodeId` parse tree, packrat memo, token matcher
+  state), the same sorted literal-id sets, the same memoized rule set and the
+  same terminal-override calls.  Literal and rule-name tables are static arrays
+  (`K_LITERALS`, `K_RULE_NAMES`, `K_GRAMMAR_SPEC`); `parse_sql(&str)` and
+  `parse_sql_bytes(&[u8])` call the shared Rust engine.
 - `overrides.rs`: port of `ParsedGrammar::BuildTerminalRuleOverrides` and
   `MatcherFactory` suggestion states.
 - `bin/dendro-peg-codegen.rs`: CLI with `--grammar`, repeated `--overlay`,
-  `--out`, `--backend`, `--check` (byte-for-byte reproduction check).
+  `--out`, `--backend cpp|rust`, `--check` (byte-for-byte reproduction check).
 
-### Phase 2: adding a Rust backend
+### `crates/runtime` (`dendro-peg-runtime`)
 
-The IR and all compilation steps are backend-independent.  To add a Rust
-backend:
+Pure-std, `#![forbid(unsafe_code)]` port of `runtime/src/*.cpp`; no runtime
+file IO.  Modules mirror the C++ files:
 
-1. Add `crates/codegen/src/rust.rs` implementing `Backend` using the same
-   `expand_rule` / reachability walk / `LiteralTable` / `KeywordMaps` from
-   `dendro-peg-grammar`.  Emit Rust rule functions returning a parse-tree node
-   with the same `MatchState` semantics (ordered choice, greedy repeats,
-   restore on failure, memoized rule ids, atomic matchers) and the same
-   generated literal/rule-name tables.
-2. Port `runtime/src/*.cpp` tokenizer/matchers/engine/checks to a Rust runtime
-   crate (the C++ files are direct ports of DuckDB source and serve as the
-   executable specification; keep identical token flags, literal equality,
-   code-point handling, override list, and semantic checks).
-3. Add a `BackendKind::Rust` test path that compiles/runs `rustc` on generated
-   code and runs the same fidelity suite; the golden check should compare both
-   backends against DuckDB CLI.
-4. Wire the CLI (`--backend rust --out generated-rust/duckdb-v2.0.1`) and keep
-   `scripts/regen.sh --check` deterministic.  The C++ backend remains the
-   bootstrap oracle while both share the same Rust grammar compiler/IR.
+- `types.rs`: `ParseError`/`ParseOutcome`, token/literal/grammar-spec types,
+  `Node`/`NodeId` arena tree, keyword flags and `SuggestionState`.
+- `normalize.rs`: UTF-8 validator (same invalid-position / byte-mismatch
+  classification as the C++/utf8proc port) and `StripUnicodeSpaces` with
+  byte-length-preserving space replacement, ported control flow included.
+- `tokenizer.rs`: byte-for-byte port of the DuckDB parser tokenizer states
+  (keywords, quoted identifiers, strings/prefix/E-strings/dollar quotes,
+  nested block comments, compound colon operators, operator trimming,
+  `;` TERMINATOR, `END_OF_INPUT`, token flags, literal-table lookup).
+- `matchers.rs`: `MatchState` and all atomic matchers (Identifier /
+  ReservedIdentifier suggestion-state masks, NumberLiteral incl. duplicate
+  scientific error, StringLiteral prefixes/dollar/continuation, DottedName,
+  Operator/AnyOperator precedence list, EndOfInput, literal/literal-set),
+  node construction and memo map.
+- `engine.rs`: `parse`/`parse_bytes` = normalize → tokenize → generated
+  `match_Program` → full-consumption check → `validate_semantics`; parse-tree
+  helper functions and rule id lookup.
+- `checks.rs`: port of `runtime/src/checks.cpp` (ColumnDefinition type,
+  INSERT ON CONFLICT/DEFAULT VALUES conflicts, FK actions, duplicate CTE names,
+  parameter numbering, DISTINCT/ALL arguments, qualified UPDATE SET targets,
+  SELECT target list, ExpressionStatement checks, window definitions/references
+  and frame clause validation).
+- Runtime-only diagnostic addition: `ParseOutcome.offset` reports byte offsets
+  (normalize/tokenizer/matcher errors, furthest token offset for generic syntax
+  errors, `None` for semantic checks).  This does not change accept/reject or
+  messages.
 
-## 3. Runtime (`runtime/`)
+### `crates/parser` (`dendro-peg-rust-parser`)
+
+Compiles the committed `generated-rust/duckdb-v2.0.1/duckdb_peg_parser.rs`
+via `include!` (so `cargo build` / `cargo test --offline` always compile and
+run generated Rust code, not just text assertions), re-exports
+`parse_sql`/`parse_sql_bytes`/`grammar_spec`, and provides the `peg-cli-rust`
+binary with the same modes/outputs/exit codes as `cpp/peg_cli.cpp`.
+
+## 3. Runtimes
+
+### C++ runtime (`runtime/`)
 
 - `tokenize_sql`: line-by-line port of `base_tokenizer.cpp` +
   `parser_tokenizer.cpp` (comments, quoted identifiers, strings/prefix
@@ -134,14 +165,35 @@ SEQUENCE, CHOICE, OPTIONAL, REPEAT, OPTIONAL_REPEAT, ATOM) with token spans;
 checks traverse it with visited sets because packrat memoization can share
 nodes.
 
+### Rust runtime (`crates/runtime/`)
+
+Direct port of the C++ runtime above, preserving the same tokenizer states,
+flags, matcher edge cases, error order, check traversal and messages.  Parse
+tree nodes live in a `Vec<Node>` arena addressed by `NodeId` (no pointers, no
+`unsafe`); parse errors are explicit `Result` values propagated through the
+generated functions instead of exceptions, while matcher/check behavior is the
+same.  `MatchState` additionally tracks the furthest token reached so generic
+syntax errors can report a deterministic byte offset (Rust diagnostic only).
+Unit tests in each module cover normalize/tokenizer/matchers/engine/checks;
+`crates/parser` integration tests run the compiled generated parser on sample
+accept/reject cases, the 156-query feature smoke corpus, the full 4628-query
+SQLite corpus when available, and error offset/message cases.
+
 ## 4. Profiles and generated artifacts
 
-- `scripts/regen.sh` (re)generates `generated/duckdb-v2.0.1/` from
-  pristine vendor + `grammar/cli-shell` + `grammar/overlays`.
-  `scripts/regen.sh --check` fails if committed files differ.
+- `scripts/regen.sh` (re)generates both `generated/duckdb-v2.0.1/` (C++) and
+  `generated-rust/duckdb-v2.0.1/` (Rust) from pristine vendor +
+  `grammar/cli-shell` + `grammar/overlays`.  `scripts/regen.sh --check` fails if
+  either committed tree differs byte-for-byte (deterministic/offline).
+- `scripts/build_cpp.sh` builds `build/peg-cli`; `scripts/build_rust.sh` builds
+  `build/peg-cli-rust` via `cargo build --offline --release -p
+  dendro-peg-rust-parser`.
+- `scripts/verify_fidelity.py --backend cpp|rust|both` verifies generated
+  parsers against the unmodified DuckDB CLI on the 4628 corpus + 156 feature
+  smoke and writes `reports/fidelity_4628.json` / `reports/fidelity_4628_rust.json`.
 - Pristine library profile (no `cli-shell` overlay) can be generated with
-  `dendro-peg-codegen --grammar grammar/duckdb-v2.0.1 --out <dir>`; note the
-  unmodified CLI oracle always enables `ShellGrammarExtension` via
+  `dendro-peg-codegen --grammar grammar/duckdb-v2.0.1 --backend cpp|rust --out <dir>`;
+  note the unmodified CLI oracle always enables `ShellGrammarExtension` via
   `CALL add_grammar_extension('shell')`, hence the CLI-parity default.
 - Future SQLite profile: apply `grammar/overlays/sqlite-*.overlay`; see ADR for
   invariants and dual-oracle gates.
@@ -151,11 +203,15 @@ nodes.
 - Phase 1 (done): vendor pristine grammar, Rust grammar compiler/validator,
   overlay mechanism, C++ codegen/runtime, parser-stage checks, CLI parity
   1:1 on 4628 corpus + 156 feature smoke, SQLite diff report, ADR.
-- Phase 2: AST/transformer output (match DuckDB AST behavior, golden AST
-  oracle), Rust backend, profile build/CLI selection, SQLite overlay rules
-  from `docs/DUCKDB-SQLITE-DIFF.md` priorities (typeless columns first as
-  semantic policy, then table options/STRICT/AUTOINCREMENT, triggers, pragma,
-  bracket identifiers lexer profile, ordered-choice conflict tests).
+- Phase 2 (Rust backend/runtime done): Rust codegen backend sharing IR/tables,
+  safe Rust runtime port, compiled generated Rust parser + CLI, deterministic
+  dual-backend regeneration, 0-diff Rust fidelity report on 4628 + 156 smoke,
+  tests covering codegen/runtime/parser.  Remaining Phase 2 items: AST/
+  transformer output (match DuckDB AST behavior, golden AST oracle), profile
+  build/CLI selection, SQLite overlay rules from `docs/DUCKDB-SQLITE-DIFF.md`
+  priorities (typeless columns first as semantic policy, then table options/
+  STRICT/AUTOINCREMENT, triggers, pragma, bracket identifiers lexer profile,
+  ordered-choice conflict tests).
 - Phase 3: upstream DuckDB upgrade automation (vendor update → combined hash
   → rebase overlays → dual oracle → gap golden), optional SQL execution
   adapter/dialect-level integration.
