@@ -1,0 +1,69 @@
+{
+  "bridge": {
+    "all_silent_loss_zero": true,
+    "ir_emit_pipeline": "dendro-parse SLT lowering -> dendro-ir -> dendro-gate emit_ir",
+    "parser_profiles": [
+      "duckdb",
+      "sqlite (superset)"
+    ],
+    "recognition_source": "dendro-peg generated C++/Rust parsers",
+    "slt_duck_mode": "SQLite-compatible syntax uses the same SQL->IR1->SQL'->IR2 e2e gate; DuckDB-only syntax is explicit Unsupported or parser boundary, never silent loss"
+  },
+  "criterion": "dendro-peg parser baselines stay at zero regression; SLT(Duck) e2e corpus rows are classified by the SQLite IR/emit gate with silent_loss == 0 (DuckDB-only syntax explicit unsupported or parse boundary).",
+  "e2e_gate_reports": {
+    "slt_duck_duckdb_smoke": {
+      "emitted": 11,
+      "explicit_unsupported": 49,
+      "parse_error": 96,
+      "silent_loss": 0,
+      "supported": 11,
+      "total": 156
+    },
+    "slt_duck_sqlite_superset_smoke": {
+      "emitted": 3,
+      "explicit_unsupported": 42,
+      "parse_error": 0,
+      "silent_loss": 0,
+      "supported": 3,
+      "total": 45
+    },
+    "slt_oracle": {
+      "emitted": 5,
+      "explicit_unsupported": 216,
+      "parse_error": 53,
+      "silent_loss": 0,
+      "supported": 5,
+      "total": 274
+    }
+  },
+  "generated_by": "scripts/verify_e2e_slt_duck.py",
+  "parser_baselines": {
+    "duckdb_profile_fidelity": {
+      "accepted": 3839,
+      "corpus_total": 4628,
+      "mismatches": 0,
+      "rejected": 789,
+      "smoke_accepted": 156,
+      "smoke_mismatches": 0,
+      "smoke_total": 156,
+      "total_mismatches": 0
+    },
+    "sqlite_superset_profile": {
+      "cross_backend_checked": 4787,
+      "cross_backend_mismatches": 0,
+      "duckdb_baseline_mismatches": {
+        "cpp": 0,
+        "rust": 0
+      },
+      "duckdb_smoke_accepted_cpp": 156,
+      "duckdb_smoke_accepted_rust": 156,
+      "sqlite_legal_accepted_cpp": 4624,
+      "sqlite_legal_accepted_rust": 4624,
+      "sqlite_legal_gap_cpp": 0,
+      "sqlite_legal_gap_rust": 0,
+      "sqlite_legal_total": 4624,
+      "sqlite_syntax_error_rejected_cpp": 7,
+      "sqlite_syntax_error_rejected_rust": 7
+    }
+  }
+}

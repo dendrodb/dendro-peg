@@ -101,6 +101,11 @@ printf "SELECT 1\nSELEC 1\n" | ./build/peg-cli --stdin
 printf "SELECT 1\nSELEC 1\n" | ./build/peg-cli-rust --profile sqlite --stdin
 ./build/peg-cli-rust --stdin-verbose
 
+# Cross-repo SLT(Duck) e2e boundary gate: verifies parser baselines stay
+# zero-regression and SLT(Duck) e2e reports have silent_loss == 0
+# -> reports/e2e_slt_duck.json (see docs/SLT-DUCK-E2E.md)
+python3 -I scripts/verify_e2e_slt_duck.py
+
 # Tests: grammar/codegen/runtime/parser unit + integration, compiles generated
 # C++ with g++ and compiled generated Rust via crates/parser
 bash -c 'ulimit -v 8388608; CARGO_BUILD_JOBS=1 cargo test --offline'
