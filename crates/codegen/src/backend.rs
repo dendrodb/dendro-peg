@@ -1,4 +1,5 @@
 use crate::cpp;
+use crate::rust::RustBackend;
 use dendro_peg_grammar::{LoadedGrammar, GrammarError};
 use std::path::Path;
 
@@ -21,11 +22,7 @@ pub enum BackendKind {
 pub fn generate(kind: BackendKind, loaded: &LoadedGrammar, out_dir: &Path) -> Result<(), GrammarError> {
     let files = match kind {
         BackendKind::Cpp => cpp::CppBackend.generate(loaded)?,
-        BackendKind::Rust => {
-            return Err(GrammarError::new(
-                "rust backend is reserved for phase 2; architecture and IR are shared with the C++ backend",
-            ))
-        }
+        BackendKind::Rust => RustBackend.generate(loaded)?,
     };
     for file in files {
         let path = out_dir.join(&file.relative_path);

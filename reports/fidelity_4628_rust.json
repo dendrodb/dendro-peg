@@ -1,0 +1,59 @@
+{
+  "generated_by": "scripts/verify_fidelity.py",
+  "criterion": "accept/reject 1:1: DuckDB rejection = stderr contains 'Parser Error:' (unmodified DuckDB v2.0.1 CLI with default ShellGrammarExtension); dendro-peg rejection = generated Rust parser (crates/runtime + crates/parser) outputs PARSE_ERROR",
+  "duckdb": {
+    "cli": "/home/nzinfo/.cache/duckdb-2.0.1/duckdb",
+    "version": "v2.0.1 (Cyanoptera) 8d78114e90"
+  },
+  "dendro_peg": {
+    "cli": "/home/nzinfo/src.db/dendro-peg-rust/build/peg-cli-rust",
+    "grammar": "DuckDB v2.0.1 vendor grammar + grammar/cli-shell overlay (ShellGrammarExtension; CLI parity) + empty grammar/overlays"
+  },
+  "corpus": {
+    "dir": "/home/nzinfo/src.db/dendro-db/dendro-parse/tests/corpus",
+    "label": "corpus",
+    "total": 4628,
+    "duckdb_parser_rejected": 789,
+    "duckdb_accepted": 3839,
+    "dendro_peg_parse_errors": 789,
+    "dendro_peg_accepted": 3839,
+    "mismatches": 0,
+    "elapsed_seconds": 34.77,
+    "by_source": {
+      "compat": {
+        "total": 2234,
+        "duckdb_parser_rejected": 382,
+        "dendro_peg_parse_errors": 382,
+        "mismatches": 0
+      },
+      "regress": {
+        "total": 2394,
+        "duckdb_parser_rejected": 407,
+        "dendro_peg_parse_errors": 407,
+        "mismatches": 0
+      }
+    }
+  },
+  "corpus_mismatch_details": [],
+  "smoke": {
+    "file": "/home/nzinfo/src.db/dendro-peg-rust/tests/duckdb_feature_smoke.txt",
+    "label": "smoke",
+    "total": 156,
+    "duckdb_parser_rejected": 0,
+    "duckdb_accepted": 156,
+    "dendro_peg_parse_errors": 0,
+    "dendro_peg_accepted": 156,
+    "mismatches": 0,
+    "elapsed_seconds": 1.24,
+    "by_source": {
+      "smoke": {
+        "total": 156,
+        "duckdb_parser_rejected": 0,
+        "dendro_peg_parse_errors": 0,
+        "mismatches": 0
+      }
+    }
+  },
+  "smoke_mismatch_details": [],
+  "total_mismatches": 0
+}

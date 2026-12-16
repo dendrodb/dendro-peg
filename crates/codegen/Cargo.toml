@@ -3,7 +3,7 @@ name = "dendro-peg-codegen"
 version.workspace = true
 edition.workspace = true
 license.workspace = true
-description = "Code generation backends (C++ first, Rust ready) for dendro-peg"
+description = "Code generation backends (C++ and Rust) for dendro-peg"
 
 [dependencies]
 dendro-peg-grammar = { path = "../grammar" }

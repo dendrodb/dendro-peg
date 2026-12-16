@@ -1,0 +1,6 @@
+[package]
+name = "dendro-peg-runtime"
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+description = "Rust runtime for dendro-peg generated parsers (DuckDB v2.0.1 PEG semantics)"

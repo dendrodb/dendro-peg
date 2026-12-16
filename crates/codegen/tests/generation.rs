@@ -1,5 +1,6 @@
 use dendro_peg_codegen::{Backend, BackendKind};
 use dendro_peg_codegen::cpp::CppBackend;
+use dendro_peg_codegen::rust::RustBackend;
 use dendro_peg_grammar::load_vendor_with_overlay_dirs;
 use std::collections::BTreeMap;
 use std::path::PathBuf;
@@ -86,10 +87,74 @@ fn pristine_combined_grammar_matches_upstream_size() {
 }
 
 #[test]
-fn rust_backend_is_explicitly_reserved() {
+fn generated_rust_is_identical_to_committed_artifacts() {
     let root = repo_root();
     let loaded = loaded();
-    let err = dendro_peg_codegen::generate(BackendKind::Rust, &loaded, &root.join("target"))
-        .unwrap_err();
-    assert!(err.message.contains("rust backend is reserved"));
+    let generated = RustBackend.generate(&loaded).unwrap();
+
+    let mut found = BTreeMap::new();
+    for file in generated {
+        let path = root
+            .join("generated-rust/duckdb-v2.0.1")
+            .join(&file.relative_path);
+        let committed = std::fs::read_to_string(&path).unwrap_or_else(|e| {
+            panic!("missing committed generated Rust file {}: {}", path.display(), e)
+        });
+        assert_eq!(
+            committed, file.contents,
+            "committed generated Rust file {} is stale; run scripts/regen.sh",
+            file.relative_path
+        );
+        found.insert(file.relative_path, file.contents);
+    }
+    assert!(found.contains_key("duckdb_peg_parser.rs"));
+    assert!(found.contains_key("inlined_grammar.gram"));
+
+    let rs = &found["duckdb_peg_parser.rs"];
+    assert!(rs.contains("fn match_Program("));
+    assert!(rs.contains("fn match_TopLevelStatement("));
+    assert!(rs.contains("pub fn parse_sql("));
+    assert!(rs.contains("pub fn parse_sql_bytes("));
+    assert!(rs.contains("pub fn grammar_spec()"));
+    assert!(rs.contains("ExpressionStatement"));
+    assert!(rs.contains("K_LITERALS"));
+    assert!(rs.contains("K_RULE_NAMES"));
+    // Generated Rust code must be driven by the compiled grammar tables and
+    // functions, not by reading .gram files at runtime.
+    assert!(!rs.contains("std::fs"));
+    assert!(!rs.contains("include_str!"));
+    assert!(!rs.contains("read_to_string"));
+    assert!(!rs.contains(".gram"));
+    assert!(!rs.contains("unsafe"));
+}
+
+#[test]
+fn rust_backend_writes_both_files_via_generate_api() {
+    let root = repo_root();
+    let loaded = loaded();
+    let tmp = std::env::temp_dir().join(format!(
+        "dendro-peg-rust-codegen-test-{}",
+        std::process::id()
+    ));
+    let _ = std::fs::remove_dir_all(&tmp);
+    dendro_peg_codegen::generate(BackendKind::Rust, &loaded, &tmp).unwrap();
+    let fresh_rs = std::fs::read_to_string(tmp.join("duckdb_peg_parser.rs")).unwrap();
+    let committed_rs = std::fs::read_to_string(
+        root.join("generated-rust/duckdb-v2.0.1/duckdb_peg_parser.rs"),
+    )
+    .unwrap();
+    assert_eq!(fresh_rs, committed_rs);
+    let fresh_gram = std::fs::read_to_string(tmp.join("inlined_grammar.gram")).unwrap();
+    let committed_gram = std::fs::read_to_string(
+        root.join("generated-rust/duckdb-v2.0.1/inlined_grammar.gram"),
+    )
+    .unwrap();
+    assert_eq!(fresh_gram, committed_gram);
+    let _ = std::fs::remove_dir_all(&tmp);
+}
+
+#[test]
+fn backend_names_are_stable() {
+    assert_eq!(CppBackend.name(), "cpp");
+    assert_eq!(RustBackend.name(), "rust");
 }

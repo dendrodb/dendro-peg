@@ -1,0 +1,13 @@
+[package]
+name = "dendro-peg-rust-parser"
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+description = "Generated Rust parser for the DuckDB v2.0.1 PEG grammar (dendro-peg Rust backend)"
+
+[dependencies]
+dendro-peg-runtime = { path = "../runtime" }
+
+[[bin]]
+name = "peg-cli-rust"
+path = "src/bin/peg-cli-rust.rs"

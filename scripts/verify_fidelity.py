@@ -1,7 +1,12 @@
 #!/usr/bin/env python3
-"""Verify the generated dendro-peg C++ parser 1:1 against the unmodified
+"""Verify the generated dendro-peg parser 1:1 against the unmodified
 DuckDB v2.0.1 CLI on the full 4628-statement SQLite corpus and the DuckDB
 feature smoke corpus.
+
+Both backends are supported:
+  --backend cpp   generated C++ parser (default; writes reports/fidelity_4628.json)
+  --backend rust  generated Rust parser (writes reports/fidelity_4628_rust.json)
+  --backend both  verify both against the same DuckDB oracle and write both reports
 
 The generated parser is run in process batch mode (peg-cli --stdin) and the
 oracle is the unmodified DuckDB CLI (-c SQL); classification matches
@@ -10,11 +15,13 @@ parser rejection, everything else means the parser accepted the syntax.
 
 Usage:
   python3 -I scripts/verify_fidelity.py \
-      [--corpus-dir DIR] [--duckdb-bin PATH] [--peg-cli build/peg-cli] \
+      [--backend cpp|rust|both] [--corpus-dir DIR] [--duckdb-bin PATH] \
+      [--peg-cli build/peg-cli] [--rust-cli build/peg-cli-rust] \
       [--smoke tests/duckdb_feature_smoke.txt] [--jobs 8] \
-      [--report-out reports/fidelity_4628.json]
+      [--report-out PATH]
 
-Build the parser first with scripts/build_cpp.sh (or pass --build).
+Build the parser first with scripts/build_cpp.sh / scripts/build_rust.sh (or
+pass --build / --build-rust).
 """
 
 import argparse
@@ -29,8 +36,15 @@ from pathlib import Path
 
 
 def default_corpus_dir() -> Path:
-    here = Path(__file__).resolve().parent.parent
-    return here.parent / "dendro-parse" / "tests" / "corpus"
+    root = Path(__file__).resolve().parent.parent
+    candidates = [
+        root.parent / "dendro-parse" / "tests" / "corpus",
+        root.parent / "dendro-db" / "dendro-parse" / "tests" / "corpus",
+    ]
+    for candidate in candidates:
+        if (candidate / "sqlite_compat.txt").exists():
+            return candidate
+    return candidates[0]
 
 
 def load_corpus(corpus_dir: Path):
@@ -114,22 +128,17 @@ def run_peg_cli(sqls, peg_cli):
     )
     if proc.returncode != 0:
         raise SystemExit(
-            f"peg-cli --stdin failed with {proc.returncode}: {proc.stderr[:500]}"
+            f"{peg_cli} --stdin failed with {proc.returncode}: {proc.stderr[:500]}"
         )
     lines = proc.stdout.splitlines()
     if len(lines) != len(sqls):
         raise SystemExit(
-            f"peg-cli output line count {len(lines)} != input count {len(sqls)}"
+            f"{peg_cli} output line count {len(lines)} != input count {len(sqls)}"
         )
     return [line.strip() != "ACCEPT" for line in lines]
 
 
-def verify_set(items, peg_cli, duckdb_bin, jobs, label):
-    sqls = [it["sql"] for it in items]
-    start = time.time()
-    peg_rejected = run_peg_cli(sqls, peg_cli)
-    duck_rejected, duck_msgs = run_duckdb_batch(sqls, duckdb_bin, jobs)
-    elapsed = time.time() - start
+def summarize_set(items, peg_rejected, duck_rejected, duck_msgs, elapsed, label):
     mismatches = []
     for item, p, d, msg in zip(items, peg_rejected, duck_rejected, duck_msgs):
         if p != d:
@@ -152,7 +161,7 @@ def verify_set(items, peg_cli, duckdb_bin, jobs, label):
             "dendro_peg_parse_errors": sum(1 for i in idxs if peg_rejected[i]),
             "mismatches": sum(1 for i in idxs if peg_rejected[i] != duck_rejected[i]),
         }
-    summary = {
+    return {
         "label": label,
         "total": len(items),
         "duckdb_parser_rejected": sum(1 for x in duck_rejected if x),
@@ -164,7 +173,50 @@ def verify_set(items, peg_cli, duckdb_bin, jobs, label):
         "by_source": by_source,
         "mismatch_details": mismatches[:100],
     }
-    return summary
+
+
+def verify_set(items, parsers, duckdb_bin, jobs, label):
+    """Run each parser CLI and the DuckDB oracle once; return summaries by backend."""
+    sqls = [it["sql"] for it in items]
+    start = time.time()
+    peg_rejected_by_backend = {}
+    for backend, cli in parsers:
+        peg_rejected_by_backend[backend] = run_peg_cli(sqls, cli)
+    duck_rejected, duck_msgs = run_duckdb_batch(sqls, duckdb_bin, jobs)
+    elapsed = time.time() - start
+    return {
+        backend: summarize_set(
+            items, peg_rejected, duck_rejected, duck_msgs, elapsed, label
+        )
+        for backend, peg_rejected in peg_rejected_by_backend.items()
+    }
+
+
+def criterion_for(backend: str) -> str:
+    parser_desc = (
+        "generated C++ parser outputs PARSE_ERROR"
+        if backend == "cpp"
+        else "generated Rust parser (crates/runtime + crates/parser) outputs PARSE_ERROR"
+    )
+    return (
+        "accept/reject 1:1: DuckDB rejection = stderr contains 'Parser Error:' "
+        "(unmodified DuckDB v2.0.1 CLI with default ShellGrammarExtension); "
+        f"dendro-peg rejection = {parser_desc}"
+    )
+
+
+def resolve_report_paths(backend: str, report_out):
+    defaults = {
+        "cpp": Path("reports/fidelity_4628.json"),
+        "rust": Path("reports/fidelity_4628_rust.json"),
+    }
+    if backend == "both":
+        if report_out is not None:
+            raise SystemExit("--report-out cannot be used with --backend both")
+        return [("cpp", defaults["cpp"]), ("rust", defaults["rust"])]
+    if report_out is not None:
+        return [(backend, report_out)]
+    return [(backend, defaults[backend])]
 
 
 def main():
@@ -177,27 +229,63 @@ def main():
     )
     parser.add_argument("--peg-cli", type=Path, default=Path("build/peg-cli"))
     parser.add_argument(
+        "--rust-cli", type=Path, default=Path("build/peg-cli-rust")
+    )
+    parser.add_argument(
         "--smoke",
         type=Path,
         default=Path(__file__).resolve().parent.parent / "tests" / "duckdb_feature_smoke.txt",
     )
     parser.add_argument("--jobs", type=int, default=8)
     parser.add_argument(
+        "--backend",
+        choices=["cpp", "rust", "both"],
+        default="cpp",
+        help="parser backend to verify (default: cpp)",
+    )
+    parser.add_argument(
         "--report-out",
         type=Path,
-        default=Path("reports/fidelity_4628.json"),
+        default=None,
+        help="report path (default: reports/fidelity_4628.json for cpp, "
+        "reports/fidelity_4628_rust.json for rust)",
     )
     parser.add_argument("--build", action="store_true", help="run scripts/build_cpp.sh first")
+    parser.add_argument(
+        "--build-rust", action="store_true", help="run scripts/build_rust.sh first"
+    )
     args = parser.parse_args()
 
     root = Path(__file__).resolve().parent.parent
     if args.build:
         subprocess.run(["bash", str(root / "scripts" / "build_cpp.sh")], check=True)
-    peg_cli = args.peg_cli
-    if not peg_cli.is_absolute():
-        peg_cli = (Path.cwd() / peg_cli).resolve()
-    if not peg_cli.exists():
-        sys.exit(f"parser CLI not found: {peg_cli}; run scripts/build_cpp.sh or pass --build")
+    if args.build_rust:
+        subprocess.run(["bash", str(root / "scripts" / "build_rust.sh")], check=True)
+
+    report_paths = resolve_report_paths(args.backend, args.report_out)
+    need_cpp = any(backend == "cpp" for backend, _ in report_paths)
+    need_rust = any(backend == "rust" for backend, _ in report_paths)
+
+    def resolve_cli(path: Path) -> Path:
+        if not path.is_absolute():
+            path = (Path.cwd() / path).resolve()
+        return path
+
+    parsers = []
+    if need_cpp:
+        peg_cli = resolve_cli(args.peg_cli)
+        if not peg_cli.exists():
+            sys.exit(
+                f"parser CLI not found: {peg_cli}; run scripts/build_cpp.sh or pass --build"
+            )
+        parsers.append(("cpp", str(peg_cli)))
+    if need_rust:
+        rust_cli = resolve_cli(args.rust_cli)
+        if not rust_cli.exists():
+            sys.exit(
+                f"Rust parser CLI not found: {rust_cli}; run scripts/build_rust.sh or pass --build-rust"
+            )
+        parsers.append(("rust", str(rust_cli)))
     if not Path(args.duckdb_bin).exists():
         sys.exit(f"DuckDB CLI not found: {args.duckdb_bin}")
 
@@ -207,8 +295,12 @@ def main():
         [args.duckdb_bin, "--version"], capture_output=True, text=True, timeout=30
     )
     duckdb_version = (version_proc.stdout or version_proc.stderr).strip()
-    print(f"Verifying {len(items)} corpus statements against DuckDB {duckdb_version}...", file=sys.stderr)
-    corpus_summary = verify_set(items, str(peg_cli), args.duckdb_bin, args.jobs, "corpus")
+    print(
+        f"Verifying {len(items)} corpus statements against DuckDB {duckdb_version} "
+        f"for backend(s): {', '.join(b for b, _ in parsers)}...",
+        file=sys.stderr,
+    )
+    corpus_summaries = verify_set(items, parsers, args.duckdb_bin, args.jobs, "corpus")
 
     smoke_items = []
     if args.smoke.exists():
@@ -218,49 +310,52 @@ def main():
                 continue
             smoke_items.append({"source": "smoke", "file": args.smoke.name, "sql": line})
     print(f"Verifying {len(smoke_items)} feature smoke statements...", file=sys.stderr)
-    smoke_summary = verify_set(smoke_items, str(peg_cli), args.duckdb_bin, args.jobs, "smoke")
+    smoke_summaries = verify_set(smoke_items, parsers, args.duckdb_bin, args.jobs, "smoke")
 
-    report = {
-        "generated_by": "scripts/verify_fidelity.py",
-        "criterion": (
-            "accept/reject 1:1: DuckDB rejection = stderr contains 'Parser Error:' "
-            "(unmodified DuckDB v2.0.1 CLI with default ShellGrammarExtension); "
-            "dendro-peg rejection = generated C++ parser outputs PARSE_ERROR"
-        ),
-        "duckdb": {"cli": args.duckdb_bin, "version": duckdb_version},
-        "dendro_peg": {
-            "cli": str(peg_cli),
-            "grammar": (
-                "DuckDB v2.0.1 vendor grammar + grammar/cli-shell overlay "
-                "(ShellGrammarExtension; CLI parity) + empty grammar/overlays"
-            ),
-        },
-        "corpus": {
-            "dir": str(corpus_dir),
-            **{k: v for k, v in corpus_summary.items() if k != "mismatch_details"},
-        },
-        "corpus_mismatch_details": corpus_summary["mismatch_details"],
-        "smoke": {
-            "file": str(args.smoke),
-            **{k: v for k, v in smoke_summary.items() if k != "mismatch_details"},
-        },
-        "smoke_mismatch_details": smoke_summary["mismatch_details"],
-        "total_mismatches": corpus_summary["mismatches"] + smoke_summary["mismatches"],
-    }
-    args.report_out.parent.mkdir(parents=True, exist_ok=True)
-    args.report_out.write_text(
-        json.dumps(report, indent=2, ensure_ascii=False) + "\n", encoding="utf-8"
-    )
-    print(f"Wrote {args.report_out}", file=sys.stderr)
-    print(
-        f"corpus: total={corpus_summary['total']} "
-        f"duckdb_rejected={corpus_summary['duckdb_parser_rejected']} "
-        f"dendro_rejected={corpus_summary['dendro_peg_parse_errors']} "
-        f"mismatches={corpus_summary['mismatches']}; "
-        f"smoke: total={smoke_summary['total']} mismatches={smoke_summary['mismatches']}",
-        file=sys.stderr,
-    )
-    if report["total_mismatches"] != 0:
+    parser_cli_by_backend = dict(parsers)
+    exit_failed = False
+    for backend, report_out in report_paths:
+        corpus_summary = corpus_summaries[backend]
+        smoke_summary = smoke_summaries[backend]
+        report = {
+            "generated_by": "scripts/verify_fidelity.py",
+            "criterion": criterion_for(backend),
+            "duckdb": {"cli": args.duckdb_bin, "version": duckdb_version},
+            "dendro_peg": {
+                "cli": parser_cli_by_backend[backend],
+                "grammar": (
+                    "DuckDB v2.0.1 vendor grammar + grammar/cli-shell overlay "
+                    "(ShellGrammarExtension; CLI parity) + empty grammar/overlays"
+                ),
+            },
+            "corpus": {
+                "dir": str(corpus_dir),
+                **{k: v for k, v in corpus_summary.items() if k != "mismatch_details"},
+            },
+            "corpus_mismatch_details": corpus_summary["mismatch_details"],
+            "smoke": {
+                "file": str(args.smoke),
+                **{k: v for k, v in smoke_summary.items() if k != "mismatch_details"},
+            },
+            "smoke_mismatch_details": smoke_summary["mismatch_details"],
+            "total_mismatches": corpus_summary["mismatches"] + smoke_summary["mismatches"],
+        }
+        report_out.parent.mkdir(parents=True, exist_ok=True)
+        report_out.write_text(
+            json.dumps(report, indent=2, ensure_ascii=False) + "\n", encoding="utf-8"
+        )
+        print(f"Wrote {report_out}", file=sys.stderr)
+        print(
+            f"{backend} corpus: total={corpus_summary['total']} "
+            f"duckdb_rejected={corpus_summary['duckdb_parser_rejected']} "
+            f"dendro_rejected={corpus_summary['dendro_peg_parse_errors']} "
+            f"mismatches={corpus_summary['mismatches']}; "
+            f"smoke: total={smoke_summary['total']} mismatches={smoke_summary['mismatches']}",
+            file=sys.stderr,
+        )
+        if report["total_mismatches"] != 0:
+            exit_failed = True
+    if exit_failed:
         sys.exit(1)
 
 

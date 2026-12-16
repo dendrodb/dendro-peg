@@ -250,3 +250,21 @@ dialect profile，不污染全局 token 化**。
 - Phase 1 尚未实现：`grammar/overlays/` 的 SQLite 规则、sqlite dialect profile 的
   tokenizer/C++ 生成、AST transformer；当前仅有规则/profile/overlay 接口骨架、pristine +
   cli-parity 生成器和 0-diff 验证。后续阶段按 §6/§7 落地，并保持本 ADR 的不变量。
+
+## 10. Phase 2 implementation note (Rust backend/runtime)
+
+This note is additive; it does not change the decisions or invariants above.
+The Rust codegen backend (`crates/codegen/src/rust.rs`) and safe Rust runtime
+(`crates/runtime`, compiled generated parser in `crates/parser`) now implement
+the Phase 1 IR/overlay pipeline for a second output language.  Both backends
+consume the same expanded grammar, literal table, keyword maps and terminal
+overrides; both trees are regenerated deterministically by `scripts/regen.sh`
+(`--check` covers `generated/` and `generated-rust/`).  The Rust runtime is a
+direct port of `runtime/src/*.cpp` (same tokenizer/matcher/normalize/check
+semantics and messages) and produces 0 differences against the unmodified
+DuckDB v2.0.1 CLI on the 4628 corpus + 156 feature smoke
+(`reports/fidelity_4628_rust.json`), matching the C++ backend baseline
+(`reports/fidelity_4628.json`).  The C++ backend/runtime remains the bootstrap
+oracle; future dialect/overlay work must keep both backends in lockstep and
+rerun the dual-backend fidelity gate.  See `docs/ARCHITECTURE.md` and
+`docs/DEVIATIONS.md`.
