@@ -1,0 +1,1823 @@
+{
+  "generated_by": "scripts/duckdb_sqlite_diff.py",
+  "tool": {
+    "duckdb_cli": "/home/nzinfo/.cache/duckdb-2.0.1/duckdb",
+    "duckdb_version": "v2.0.1 (Cyanoptera) 8d78114e90",
+    "corpus_dir": "/home/nzinfo/src.db/dendro-db/dendro-parse/tests/corpus",
+    "criterion": "DuckDB parser rejection = stderr contains 'Parser Error:' (unmodified DuckDB v2.0.1 CLI plus its default ShellGrammarExtension); all other errors (Catalog/Binder/Conversion/IO/etc.) mean syntax was accepted. SQLite corpus is the external SQLite 3.50.4 compat/regress corpus.",
+    "elapsed_seconds": 34.97
+  },
+  "sqlite_corpus_convention": {
+    "compat": "2234 lines from sqlite_compat.txt (trailing ' # file' source suffix stripped; comments '# ...' skipped)",
+    "regress": "2394 statements from sqlite_regress_sample.json with verdict != 'syntax-error' (3 SQLite syntax-error entries excluded)",
+    "total": 4628,
+    "note": "The 4 compat lines marked syntax-error by SQLite's own oracle are retained to match the agreed baseline count of 4628; they are broken out in sqlite_verdicts."
+  },
+  "summary": {
+    "total_statements": 4628,
+    "duckdb_parser_rejected": 789,
+    "duckdb_parser_rejected_rate": 0.1705,
+    "duckdb_syntax_errors": 286,
+    "duckdb_parser_semantic_errors": 503,
+    "duckdb_other_parser_errors": 0,
+    "duckdb_parser_accepted": 3839,
+    "duckdb_parser_accepted_with_non_parser_error": 3094,
+    "duckdb_parser_accepted_ok": 745,
+    "non_parser_error_types": {
+      "Catalog Error": 2988,
+      "ok": 745,
+      "Binder Error": 52,
+      "Out of Range Error": 25,
+      "Not implemented Error": 20,
+      "TransactionContext Error": 5,
+      "Conversion Error": 2,
+      "Invalid Input Error": 2
+    }
+  },
+  "by_source": {
+    "compat": {
+      "total": 2234,
+      "duckdb_parser_rejected": 382,
+      "syntax_errors": 149,
+      "parser_semantic_errors": 233,
+      "parser_accepted": 1852,
+      "accepted_then_error": 1544,
+      "accepted_ok": 308,
+      "sqlite_verdicts": {
+        "exec-error": 1617,
+        "ok": 613,
+        "syntax-error": 4
+      }
+    },
+    "regress": {
+      "total": 2394,
+      "duckdb_parser_rejected": 407,
+      "syntax_errors": 137,
+      "parser_semantic_errors": 270,
+      "parser_accepted": 1987,
+      "accepted_then_error": 1550,
+      "accepted_ok": 437,
+      "sqlite_verdicts": {
+        "ok": 858,
+        "exec-error": 1536
+      }
+    }
+  },
+  "error_families": [
+    {
+      "family": "parser_semantic_column_type",
+      "label": "Column <name> must have a type or be defined as a GENERATED column",
+      "count": 471,
+      "samples": [
+        {
+          "source": "compat",
+          "file": "create_index.sqltest",
+          "sql": "CREATE TABLE \"t t\" (\"a a\")",
+          "message": "Column \"a a\" must have a type or be defined as a GENERATED column."
+        },
+        {
+          "source": "compat",
+          "file": "create_index.sqltest",
+          "sql": "CREATE TABLE t1(a, b)",
+          "message": "Column a must have a type or be defined as a GENERATED column."
+        },
+        {
+          "source": "compat",
+          "file": "create_index.sqltest",
+          "sql": "CREATE TABLE t2(a, b, c)",
+          "message": "Column a must have a type or be defined as a GENERATED column."
+        },
+        {
+          "source": "compat",
+          "file": "create_index.sqltest",
+          "sql": "CREATE TABLE t3(a)",
+          "message": "Column a must have a type or be defined as a GENERATED column."
+        },
+        {
+          "source": "compat",
+          "file": "create_index.sqltest",
+          "sql": "CREATE TABLE t4(a, b)",
+          "message": "Column a must have a type or be defined as a GENERATED column."
+        }
+      ]
+    },
+    {
+      "family": "syntax_error_at_or_near",
+      "label": "syntax error at or near <token> (PEG grammar rejection)",
+      "count": 286,
+      "samples": [
+        {
+          "source": "compat",
+          "file": "create_table.sqltest",
+          "sql": "CREATE TABLE t (true INTEGER, false INTEGER, b INTEGER, PRIMARY KEY (true, b), UNIQUE (false, b))",
+          "message": "syntax error at or near \"true\""
+        },
+        {
+          "source": "compat",
+          "file": "create_table.sqltest",
+          "sql": "CREATE TABLE `databases` (`id` integer PRIMARY KEY AUTOINCREMENT,`created_at` datetime,`updated_at` datetime,`deleted_at` datetime,`hostname` text NOT NULL,`namespace` text,`address` text,`primary_address` text,`local` numeric,`allowed_i...",
+          "message": "syntax error at or near \"AUTOINCREMENT\""
+        },
+        {
+          "source": "compat",
+          "file": "create_table.sqltest",
+          "sql": "create table ''('' INTEGER) strict",
+          "message": "syntax error at or near \"''\""
+        },
+        {
+          "source": "compat",
+          "file": "create_table.sqltest",
+          "sql": "CREATE TABLE t ( a INTEGER CONSTRAINT c PRIMARY KEY, b, d CONSTRAINT e )",
+          "message": "syntax error at or near \")\""
+        },
+        {
+          "source": "compat",
+          "file": "create_table.sqltest",
+          "sql": "CREATE TABLE t( a INTEGER CONSTRAINT c PRIMARY KEY, b CONSTRAINT d )",
+          "message": "syntax error at or near \")\""
+        }
+      ]
+    },
+    {
+      "family": "parser_semantic_insert_or_conflict",
+      "label": "OR REPLACE|IGNORE combined with ON CONFLICT clause",
+      "count": 12,
+      "samples": [
+        {
+          "source": "compat",
+          "file": "upsert.sqltest",
+          "sql": "INSERT OR IGNORE INTO u VALUES(1,1) ON CONFLICT(id) DO UPDATE SET n=n+1",
+          "message": "You can not provide both OR REPLACE|IGNORE and an ON CONFLICT clause, please remove the first if you want to have more granular control"
+        },
+        {
+          "source": "compat",
+          "file": "upsert.sqltest",
+          "sql": "INSERT OR IGNORE INTO u VALUES(2,7,7,7) ON CONFLICT(b) DO UPDATE SET n=n+100",
+          "message": "You can not provide both OR REPLACE|IGNORE and an ON CONFLICT clause, please remove the first if you want to have more granular control"
+        },
+        {
+          "source": "compat",
+          "file": "upsert.sqltest",
+          "sql": "INSERT OR IGNORE INTO u VALUES(3,1,3,5),(4,4,2,0),(5,5,5,5) ON CONFLICT(c) DO UPDATE SET n=n+100",
+          "message": "You can not provide both OR REPLACE|IGNORE and an ON CONFLICT clause, please remove the first if you want to have more granular control"
+        },
+        {
+          "source": "compat",
+          "file": "upsert.sqltest",
+          "sql": "INSERT OR IGNORE INTO u VALUES(6,2,6,6) ON CONFLICT(id) DO UPDATE SET n=n+100",
+          "message": "You can not provide both OR REPLACE|IGNORE and an ON CONFLICT clause, please remove the first if you want to have more granular control"
+        },
+        {
+          "source": "compat",
+          "file": "upsert.sqltest",
+          "sql": "INSERT OR IGNORE INTO u VALUES(1,5) ON CONFLICT(id) DO UPDATE SET n=n+1",
+          "message": "You can not provide both OR REPLACE|IGNORE and an ON CONFLICT clause, please remove the first if you want to have more granular control"
+        }
+      ]
+    },
+    {
+      "family": "parser_semantic_fk_action",
+      "label": "FOREIGN KEY constraint uses CASCADE / SET NULL / SET DEFAULT",
+      "count": 8,
+      "samples": [
+        {
+          "source": "compat",
+          "file": "delete.sqltest",
+          "sql": "CREATE TABLE children(parent_id REFERENCES PARENTS(id) ON DELETE CASCADE)",
+          "message": "FOREIGN KEY constraints cannot use CASCADE, SET NULL or SET DEFAULT"
+        },
+        {
+          "source": "compat",
+          "file": "delete.sqltest",
+          "sql": "CREATE TABLE children(id INTEGER PRIMARY KEY, parent_id REFERENCES parents(id) ON DELETE CASCADE)",
+          "message": "FOREIGN KEY constraints cannot use CASCADE, SET NULL or SET DEFAULT"
+        },
+        {
+          "source": "compat",
+          "file": "upsert.sqltest",
+          "sql": "CREATE TABLE c(x REFERENCES p(b) ON DELETE CASCADE)",
+          "message": "FOREIGN KEY constraints cannot use CASCADE, SET NULL or SET DEFAULT"
+        },
+        {
+          "source": "compat",
+          "file": "upsert.sqltest",
+          "sql": "CREATE TABLE c(x REFERENCES u(id) ON DELETE SET NULL)",
+          "message": "FOREIGN KEY constraints cannot use CASCADE, SET NULL or SET DEFAULT"
+        },
+        {
+          "source": "compat",
+          "file": "upsert.sqltest",
+          "sql": "CREATE TABLE c(x INTEGER REFERENCES t(id) ON UPDATE CASCADE)",
+          "message": "FOREIGN KEY constraints cannot use CASCADE, SET NULL or SET DEFAULT"
+        }
+      ]
+    },
+    {
+      "family": "parser_semantic_duplicate_cte",
+      "label": "Duplicate CTE name",
+      "count": 4,
+      "samples": [
+        {
+          "source": "compat",
+          "file": "cte.sqltest",
+          "sql": "WITH t AS (SELECT 1), t AS (SELECT 2) SELECT * FROM t",
+          "message": "Duplicate CTE name \"t\""
+        },
+        {
+          "source": "compat",
+          "file": "cte.sqltest",
+          "sql": "CREATE VIEW cte_dup_view AS WITH cte AS (SELECT 1), cte AS (SELECT 2) SELECT * FROM cte_dup_table",
+          "message": "Duplicate CTE name \"cte\""
+        },
+        {
+          "source": "regress",
+          "file": "cte",
+          "sql": "WITH t AS (SELECT 1), t AS (SELECT 2) SELECT * FROM t",
+          "message": "Duplicate CTE name \"t\""
+        },
+        {
+          "source": "regress",
+          "file": "cte",
+          "sql": "CREATE VIEW cte_dup_view AS WITH cte AS (SELECT 1), cte AS (SELECT 2) SELECT * FROM cte_dup_table",
+          "message": "Duplicate CTE name \"cte\""
+        }
+      ]
+    },
+    {
+      "family": "parser_semantic_parameter_number",
+      "label": "Parameter numbers must be greater than 0",
+      "count": 2,
+      "samples": [
+        {
+          "source": "compat",
+          "file": "select_default.sqltest",
+          "sql": "SELECT ?0",
+          "message": "Parameter numbers must be greater than 0"
+        },
+        {
+          "source": "regress",
+          "file": "select/default",
+          "sql": "SELECT ?0",
+          "message": "Parameter numbers must be greater than 0"
+        }
+      ]
+    },
+    {
+      "family": "parser_semantic_window_in_window",
+      "label": "Window function inside window definition",
+      "count": 2,
+      "samples": [
+        {
+          "source": "compat",
+          "file": "window_default.sqltest",
+          "sql": "SELECT max(price) OVER (PARTITION BY count(*) OVER()) FROM products",
+          "message": "window functions are not allowed in window definitions"
+        },
+        {
+          "source": "compat",
+          "file": "window_default.sqltest",
+          "sql": "SELECT max(price) OVER (ORDER BY count(*) OVER()) FROM products",
+          "message": "window functions are not allowed in window definitions"
+        }
+      ]
+    },
+    {
+      "family": "parser_semantic_distinct_arity",
+      "label": "DISTINCT requires at least one argument",
+      "count": 1,
+      "samples": [
+        {
+          "source": "compat",
+          "file": "window_default.sqltest",
+          "sql": "SELECT first_name, count(distinct) OVER (PARTITION BY first_name) FROM users",
+          "message": "DISTINCT requires at least one argument"
+        }
+      ]
+    },
+    {
+      "family": "parser_semantic_qualified_update_set",
+      "label": "Qualified column names in UPDATE .. SET",
+      "count": 1,
+      "samples": [
+        {
+          "source": "compat",
+          "file": "upsert.sqltest",
+          "sql": "INSERT INTO bad VALUES (1,'y') ON CONFLICT(a) DO UPDATE SET excluded.b = 'z'",
+          "message": "Qualified column names in UPDATE .. SET not supported"
+        }
+      ]
+    },
+    {
+      "family": "parser_semantic_window_duplicate",
+      "label": "Window name already defined",
+      "count": 1,
+      "samples": [
+        {
+          "source": "compat",
+          "file": "window_default.sqltest",
+          "sql": "SELECT name, sum(price) OVER win1, max(price) OVER win1 FROM products WINDOW win1 AS (PARTITION BY id), win1 AS (PARTITION BY price) ORDER BY name",
+          "message": "window \"win1\" is already defined"
+        }
+      ]
+    },
+    {
+      "family": "parser_semantic_window_missing",
+      "label": "Window does not exist",
+      "count": 1,
+      "samples": [
+        {
+          "source": "compat",
+          "file": "window_default.sqltest",
+          "sql": "SELECT sum(price) OVER nonexistent FROM products",
+          "message": "window \"nonexistent\" does not exist"
+        }
+      ]
+    }
+  ],
+  "syntax_error_near_tokens": [
+    {
+      "token": "STRICT",
+      "count": 70,
+      "samples": [
+        {
+          "source": "compat",
+          "file": "insert.sqltest",
+          "sql": "CREATE TABLE test1 (id INTEGER, name TEXT, price REAL) STRICT",
+          "message": "syntax error at or near \"STRICT\""
+        },
+        {
+          "source": "compat",
+          "file": "insert.sqltest",
+          "sql": "CREATE TABLE test1 (id integer, name text, price real) STRICT",
+          "message": "syntax error at or near \"STRICT\""
+        },
+        {
+          "source": "compat",
+          "file": "insert.sqltest",
+          "sql": "CREATE TABLE test2 (id INTEGER, name) STRICT",
+          "message": "syntax error at or near \"STRICT\""
+        }
+      ]
+    },
+    {
+      "token": "BEGIN",
+      "count": 41,
+      "samples": [
+        {
+          "source": "compat",
+          "file": "delete.sqltest",
+          "sql": "CREATE TRIGGER audit_parent_delete AFTER DELETE ON parents BEGIN INSERT INTO audit VALUES(old.id); END",
+          "message": "syntax error at or near \"BEGIN\""
+        },
+        {
+          "source": "compat",
+          "file": "delete.sqltest",
+          "sql": "CREATE TRIGGER clear_on_insert AFTER INSERT ON trigger_source BEGIN DELETE FROM cleared; END",
+          "message": "syntax error at or near \"BEGIN\""
+        },
+        {
+          "source": "compat",
+          "file": "insert.sqltest",
+          "sql": "CREATE TRIGGER trg AFTER UPDATE ON t BEGIN INSERT INTO log VALUES ('updated'); END",
+          "message": "syntax error at or near \"BEGIN\""
+        }
+      ]
+    },
+    {
+      "token": "ON",
+      "count": 23,
+      "samples": [
+        {
+          "source": "compat",
+          "file": "delete.sqltest",
+          "sql": "PRAGMA foreign_keys = ON",
+          "message": "syntax error at or near \"ON\""
+        },
+        {
+          "source": "compat",
+          "file": "insert.sqltest",
+          "sql": "PRAGMA foreign_keys=ON",
+          "message": "syntax error at or near \"ON\""
+        },
+        {
+          "source": "compat",
+          "file": "update.sqltest",
+          "sql": "CREATE TABLE t(a INT, b TEXT NOT NULL ON CONFLICT IGNORE)",
+          "message": "syntax error at or near \"ON\""
+        }
+      ]
+    },
+    {
+      "token": "t",
+      "count": 23,
+      "samples": [
+        {
+          "source": "compat",
+          "file": "update.sqltest",
+          "sql": "UPDATE OR IGNORE t SET id = 2 WHERE id = 1",
+          "message": "syntax error at or near \"t\""
+        },
+        {
+          "source": "compat",
+          "file": "update.sqltest",
+          "sql": "UPDATE OR IGNORE t SET a = 'x', b = NULL",
+          "message": "syntax error at or near \"t\""
+        },
+        {
+          "source": "compat",
+          "file": "update.sqltest",
+          "sql": "UPDATE OR IGNORE t SET a = 5, b = NULL",
+          "message": "syntax error at or near \"t\""
+        }
+      ]
+    },
+    {
+      "token": "BY",
+      "count": 21,
+      "samples": [
+        {
+          "source": "compat",
+          "file": "delete.sqltest",
+          "sql": "SELECT id, name, score FROM clear_me INDEXED BY clear_me_name",
+          "message": "syntax error at or near \"BY\""
+        },
+        {
+          "source": "compat",
+          "file": "delete.sqltest",
+          "sql": "SELECT id FROM saved INDEXED BY sqlite_autoindex_saved_1 WHERE value = 'value-777'",
+          "message": "syntax error at or near \"BY\""
+        },
+        {
+          "source": "compat",
+          "file": "delete.sqltest",
+          "sql": "SELECT id, value, score FROM saved INDEXED BY saved_positive WHERE score > 0",
+          "message": "syntax error at or near \"BY\""
+        }
+      ]
+    },
+    {
+      "token": "AUTOINCREMENT",
+      "count": 16,
+      "samples": [
+        {
+          "source": "compat",
+          "file": "create_table.sqltest",
+          "sql": "CREATE TABLE `databases` (`id` integer PRIMARY KEY AUTOINCREMENT,`created_at` datetime,`updated_at` datetime,`deleted_at` datetime,`hostname` text NOT NULL,`namespace` text,`address` text,`primary_address` text,`local` numeric,`allowed_i...",
+          "message": "syntax error at or near \"AUTOINCREMENT\""
+        },
+        {
+          "source": "compat",
+          "file": "create_table.sqltest",
+          "sql": "CREATE TABLE IF NOT EXISTS t(a INTEGER PRIMARY KEY AUTOINCREMENT) WITHOUT ROWID",
+          "message": "syntax error at or near \"AUTOINCREMENT\""
+        },
+        {
+          "source": "compat",
+          "file": "delete.sqltest",
+          "sql": "CREATE TABLE numbered(id INTEGER PRIMARY KEY AUTOINCREMENT, value TEXT)",
+          "message": "syntax error at or near \"AUTOINCREMENT\""
+        }
+      ]
+    },
+    {
+      "token": ")",
+      "count": 10,
+      "samples": [
+        {
+          "source": "compat",
+          "file": "create_table.sqltest",
+          "sql": "CREATE TABLE t ( a INTEGER CONSTRAINT c PRIMARY KEY, b, d CONSTRAINT e )",
+          "message": "syntax error at or near \")\""
+        },
+        {
+          "source": "compat",
+          "file": "create_table.sqltest",
+          "sql": "CREATE TABLE t( a INTEGER CONSTRAINT c PRIMARY KEY, b CONSTRAINT d )",
+          "message": "syntax error at or near \")\""
+        },
+        {
+          "source": "compat",
+          "file": "cte.sqltest",
+          "sql": "WITH c AS (SELECT 5 AS x) SELECT * FROM (SELECT 1) JOIN (SELECT x WHERE EXISTS (SELECT 1 FROM c))",
+          "message": "syntax error at or near \")\""
+        }
+      ]
+    },
+    {
+      "token": "ANY",
+      "count": 10,
+      "samples": [
+        {
+          "source": "compat",
+          "file": "insert.sqltest",
+          "sql": "CREATE TABLE test5 (id INTEGER, data ANY) STRICT",
+          "message": "syntax error at or near \"ANY\""
+        },
+        {
+          "source": "compat",
+          "file": "insert.sqltest",
+          "sql": "CREATE TABLE test6 (id INTEGER, code ANY) STRICT",
+          "message": "syntax error at or near \"ANY\""
+        },
+        {
+          "source": "compat",
+          "file": "insert.sqltest",
+          "sql": "CREATE TABLE test11 ( id INTEGER PRIMARY KEY, name TEXT, price REAL, quantity INT, tags ANY ) STRICT",
+          "message": "syntax error at or near \"ANY\""
+        }
+      ]
+    },
+    {
+      "token": "COLLATE",
+      "count": 10,
+      "samples": [
+        {
+          "source": "compat",
+          "file": "create_table.sqltest",
+          "sql": "CREATE TABLE t_pkc(a, PRIMARY KEY(a COLLATE NOCASE))",
+          "message": "syntax error at or near \"COLLATE\""
+        },
+        {
+          "source": "compat",
+          "file": "create_table.sqltest",
+          "sql": "CREATE TABLE t_uqc(a, UNIQUE(a COLLATE NOCASE))",
+          "message": "syntax error at or near \"COLLATE\""
+        },
+        {
+          "source": "compat",
+          "file": "create_table.sqltest",
+          "sql": "CREATE TABLE t_pkd(a, PRIMARY KEY(a COLLATE NOCASE DESC))",
+          "message": "syntax error at or near \"COLLATE\""
+        }
+      ]
+    },
+    {
+      "token": "where",
+      "count": 8,
+      "samples": [
+        {
+          "source": "compat",
+          "file": "join_default.sqltest",
+          "sql": "select users.first_name, products.name from users join products where products.id = 1 limit 2",
+          "message": "syntax error at or near \"where\""
+        },
+        {
+          "source": "compat",
+          "file": "join_default.sqltest",
+          "sql": "select users.first_name, products.name from users join products where users.id = 1 limit 2",
+          "message": "syntax error at or near \"where\""
+        },
+        {
+          "source": "compat",
+          "file": "join_default.sqltest",
+          "sql": "select u.first_name, p.name from users u join products as p where 1 limit 5",
+          "message": "syntax error at or near \"where\""
+        }
+      ]
+    },
+    {
+      "token": ".",
+      "count": 6,
+      "samples": [
+        {
+          "source": "compat",
+          "file": "delete.sqltest",
+          "sql": "CREATE INDEX temp.temp_items_value ON temp_items(value)",
+          "message": "syntax error at or near \".\""
+        },
+        {
+          "source": "compat",
+          "file": "upsert.sqltest",
+          "sql": "INSERT INTO qt VALUES (1,'new') ON CONFLICT(qt.a) DO UPDATE SET b = excluded.b",
+          "message": "syntax error at or near \".\""
+        },
+        {
+          "source": "compat",
+          "file": "upsert.sqltest",
+          "sql": "INSERT INTO dq VALUES (1,'new') ON CONFLICT(dq.a) DO UPDATE SET b = dq.b || '-' || excluded.b",
+          "message": "syntax error at or near \".\""
+        }
+      ]
+    },
+    {
+      "token": "[",
+      "count": 6,
+      "samples": [
+        {
+          "source": "compat",
+          "file": "join_default.sqltest",
+          "sql": "select u.first_name, u.last_name, p.name from users u join users u2 using(id) join [products] p using(`id`) limit 3",
+          "message": "syntax error at or near \"[\""
+        },
+        {
+          "source": "compat",
+          "file": "select_default.sqltest",
+          "sql": "select `users`.id from [users] where users.[id] = 5",
+          "message": "syntax error at or near \"[\""
+        },
+        {
+          "source": "compat",
+          "file": "select_default.sqltest",
+          "sql": "select \"users\".`id` from users where `users`.[id] = 5",
+          "message": "syntax error at or near \"[\""
+        }
+      ]
+    },
+    {
+      "token": "true",
+      "count": 6,
+      "samples": [
+        {
+          "source": "compat",
+          "file": "create_table.sqltest",
+          "sql": "CREATE TABLE t (true INTEGER, false INTEGER, b INTEGER, PRIMARY KEY (true, b), UNIQUE (false, b))",
+          "message": "syntax error at or near \"true\""
+        },
+        {
+          "source": "compat",
+          "file": "insert.sqltest",
+          "sql": "CREATE TABLE true (id INTEGER, value TEXT)",
+          "message": "syntax error at or near \"true\""
+        },
+        {
+          "source": "compat",
+          "file": "insert.sqltest",
+          "sql": "INSERT INTO true (id, value) VALUES (1, true) RETURNING id, value",
+          "message": "syntax error at or near \"true\""
+        }
+      ]
+    },
+    {
+      "token": "(",
+      "count": 5,
+      "samples": [
+        {
+          "source": "compat",
+          "file": "select_default.sqltest",
+          "sql": "select null is null, (1 / 0) is null, null is (1 / 0), (1 / 0) is (1 / 0)",
+          "message": "syntax error at or near \"(\""
+        },
+        {
+          "source": "compat",
+          "file": "select_default.sqltest",
+          "sql": "select null is not null, (1 / 0) is not null, null is not (1 / 0), (1 / 0) is not (1 / 0)",
+          "message": "syntax error at or near \"(\""
+        },
+        {
+          "source": "compat",
+          "file": "upsert.sqltest",
+          "sql": "INSERT INTO it VALUES ('x',2) ON CONFLICT(lower(name)) DO UPDATE SET v = excluded.v",
+          "message": "syntax error at or near \"(\""
+        }
+      ]
+    },
+    {
+      "token": "DESC",
+      "count": 4,
+      "samples": [
+        {
+          "source": "compat",
+          "file": "insert.sqltest",
+          "sql": "CREATE TABLE t(a INTEGER PRIMARY KEY DESC)",
+          "message": "syntax error at or near \"DESC\""
+        },
+        {
+          "source": "compat",
+          "file": "insert.sqltest",
+          "sql": "CREATE TABLE t(a INTEGER, PRIMARY KEY (a DESC))",
+          "message": "syntax error at or near \"DESC\""
+        },
+        {
+          "source": "regress",
+          "file": "insert",
+          "sql": "CREATE TABLE t(a INTEGER PRIMARY KEY DESC)",
+          "message": "syntax error at or near \"DESC\""
+        }
+      ]
+    },
+    {
+      "token": "false",
+      "count": 4,
+      "samples": [
+        {
+          "source": "compat",
+          "file": "insert.sqltest",
+          "sql": "CREATE TABLE false (id INTEGER, true TEXT)",
+          "message": "syntax error at or near \"false\""
+        },
+        {
+          "source": "compat",
+          "file": "insert.sqltest",
+          "sql": "INSERT INTO false (id, true) VALUES (1, false) RETURNING id, false",
+          "message": "syntax error at or near \"false\""
+        },
+        {
+          "source": "regress",
+          "file": "insert",
+          "sql": "CREATE TABLE false (id INTEGER, true TEXT)",
+          "message": "syntax error at or near \"false\""
+        }
+      ]
+    },
+    {
+      "token": "inner",
+      "count": 4,
+      "samples": [
+        {
+          "source": "compat",
+          "file": "delete.sqltest",
+          "sql": "RELEASE inner",
+          "message": "syntax error at or near \"inner\""
+        },
+        {
+          "source": "compat",
+          "file": "delete.sqltest",
+          "sql": "SAVEPOINT inner",
+          "message": "syntax error at or near \"inner\""
+        },
+        {
+          "source": "regress",
+          "file": "delete",
+          "sql": "SAVEPOINT inner",
+          "message": "syntax error at or near \"inner\""
+        }
+      ]
+    },
+    {
+      "token": "outer",
+      "count": 4,
+      "samples": [
+        {
+          "source": "compat",
+          "file": "delete.sqltest",
+          "sql": "RELEASE outer",
+          "message": "syntax error at or near \"outer\""
+        },
+        {
+          "source": "compat",
+          "file": "delete.sqltest",
+          "sql": "SAVEPOINT outer",
+          "message": "syntax error at or near \"outer\""
+        },
+        {
+          "source": "regress",
+          "file": "delete",
+          "sql": "SAVEPOINT outer",
+          "message": "syntax error at or near \"outer\""
+        }
+      ]
+    },
+    {
+      "token": "''",
+      "count": 2,
+      "samples": [
+        {
+          "source": "compat",
+          "file": "create_table.sqltest",
+          "sql": "create table ''('' INTEGER) strict",
+          "message": "syntax error at or near \"''\""
+        },
+        {
+          "source": "regress",
+          "file": "create_table",
+          "sql": "create table ''('' INTEGER) strict",
+          "message": "syntax error at or near \"''\""
+        }
+      ]
+    },
+    {
+      "token": "DEFERRABLE",
+      "count": 2,
+      "samples": [
+        {
+          "source": "compat",
+          "file": "insert.sqltest",
+          "sql": "CREATE TABLE child_deferred(id INTEGER PRIMARY KEY, pid INT, FOREIGN KEY(pid) REFERENCES parent(id) DEFERRABLE INITIALLY DEFERRED)",
+          "message": "syntax error at or near \"DEFERRABLE\""
+        },
+        {
+          "source": "regress",
+          "file": "insert",
+          "sql": "CREATE TABLE child_deferred(id INTEGER PRIMARY KEY, pid INT, FOREIGN KEY(pid) REFERENCES parent(id) DEFERRABLE INITIALLY DEFERRED)",
+          "message": "syntax error at or near \"DEFERRABLE\""
+        }
+      ]
+    },
+    {
+      "token": "INTO",
+      "count": 2,
+      "samples": [
+        {
+          "source": "compat",
+          "file": "upsert.sqltest",
+          "sql": "INSERT OR FAIL INTO t(id,a,x) VALUES(1,99,999) ON CONFLICT(id) DO UPDATE SET id=2 WHERE a < '2'",
+          "message": "syntax error at or near \"INTO\""
+        },
+        {
+          "source": "compat",
+          "file": "upsert.sqltest",
+          "sql": "INSERT OR FAIL INTO t(id,a,x) VALUES(1,'Z',999) ON CONFLICT(id) DO UPDATE SET id=2 WHERE a != 'a'",
+          "message": "syntax error at or near \"INTO\""
+        }
+      ]
+    },
+    {
+      "token": "TO",
+      "count": 2,
+      "samples": [
+        {
+          "source": "compat",
+          "file": "delete.sqltest",
+          "sql": "ROLLBACK TO inner",
+          "message": "syntax error at or near \"TO\""
+        },
+        {
+          "source": "regress",
+          "file": "delete",
+          "sql": "ROLLBACK TO inner",
+          "message": "syntax error at or near \"TO\""
+        }
+      ]
+    },
+    {
+      "token": "sub2",
+      "count": 2,
+      "samples": [
+        {
+          "source": "compat",
+          "file": "subquery_default.sqltest",
+          "sql": "select sub1.sus_name, sub2.truthful_name from ( select name as sus_name from products where name = 'cap' ) sub1 join ( select concat('no ', name) as truthful_name from products where name = 'cap' ) sub2",
+          "message": "syntax error at or near \"sub2\""
+        },
+        {
+          "source": "compat",
+          "file": "subquery_default.sqltest",
+          "sql": "with sub1 as ( select name as sus_name from products where name = 'cap' ), sub2 as ( select concat('no ', name) as truthful_name from products where name = 'cap' ) select sub1.sus_name, sub2.truthful_name from sub1 join sub2",
+          "message": "syntax error at or near \"sub2\""
+        }
+      ]
+    },
+    {
+      "token": "BASE",
+      "count": 1,
+      "samples": [
+        {
+          "source": "compat",
+          "file": "upsert.sqltest",
+          "sql": "CREATE TYPE dbl BASE integer DECODE value * 2",
+          "message": "syntax error at or near \"BASE\""
+        }
+      ]
+    },
+    {
+      "token": "INTEGER",
+      "count": 1,
+      "samples": [
+        {
+          "source": "compat",
+          "file": "update.sqltest",
+          "sql": "CREATE TABLE t (a PRIMARY KEY INTEGER, b UNIQUE)",
+          "message": "syntax error at or near \"INTEGER\""
+        }
+      ]
+    },
+    {
+      "token": "NULLS",
+      "count": 1,
+      "samples": [
+        {
+          "source": "compat",
+          "file": "upsert.sqltest",
+          "sql": "INSERT INTO t_upnulls VALUES (1) ON CONFLICT (a NULLS FIRST) DO NOTHING",
+          "message": "syntax error at or near \"NULLS\""
+        }
+      ]
+    },
+    {
+      "token": "one",
+      "count": 1,
+      "samples": [
+        {
+          "source": "regress",
+          "file": "views",
+          "sql": "SELECT [col one] FROM v_vb",
+          "message": "syntax error at or near \"one\""
+        }
+      ]
+    },
+    {
+      "token": "w",
+      "count": 1,
+      "samples": [
+        {
+          "source": "regress",
+          "file": "views",
+          "sql": "CREATE VIEW view_cross AS SELECT * FROM view_inner JOIN view_inner AS w",
+          "message": "syntax error at or near \"w\""
+        }
+      ]
+    }
+  ],
+  "first_keyword_breakdown": [
+    {
+      "keyword": "CREATE",
+      "total": 1387,
+      "parser_rejected": 667,
+      "syntax_errors": 186,
+      "parser_semantic_errors": 481,
+      "rejection_rate": 0.4809,
+      "samples": [
+        {
+          "source": "compat",
+          "file": "create_index.sqltest",
+          "sql": "CREATE TABLE \"t t\" (\"a a\")",
+          "message": "Column \"a a\" must have a type or be defined as a GENERATED column."
+        },
+        {
+          "source": "compat",
+          "file": "create_index.sqltest",
+          "sql": "CREATE TABLE t1(a, b)",
+          "message": "Column a must have a type or be defined as a GENERATED column."
+        },
+        {
+          "source": "compat",
+          "file": "create_index.sqltest",
+          "sql": "CREATE TABLE t2(a, b, c)",
+          "message": "Column a must have a type or be defined as a GENERATED column."
+        }
+      ]
+    },
+    {
+      "keyword": "SELECT",
+      "total": 1098,
+      "parser_rejected": 47,
+      "syntax_errors": 40,
+      "parser_semantic_errors": 7,
+      "rejection_rate": 0.0428,
+      "samples": [
+        {
+          "source": "compat",
+          "file": "delete.sqltest",
+          "sql": "SELECT id, name, score FROM clear_me INDEXED BY clear_me_name",
+          "message": "syntax error at or near \"BY\""
+        },
+        {
+          "source": "compat",
+          "file": "delete.sqltest",
+          "sql": "SELECT id FROM saved INDEXED BY sqlite_autoindex_saved_1 WHERE value = 'value-777'",
+          "message": "syntax error at or near \"BY\""
+        },
+        {
+          "source": "compat",
+          "file": "delete.sqltest",
+          "sql": "SELECT id, value, score FROM saved INDEXED BY saved_positive WHERE score > 0",
+          "message": "syntax error at or near \"BY\""
+        }
+      ]
+    },
+    {
+      "keyword": "INSERT",
+      "total": 1407,
+      "parser_rejected": 30,
+      "syntax_errors": 17,
+      "parser_semantic_errors": 13,
+      "rejection_rate": 0.0213,
+      "samples": [
+        {
+          "source": "compat",
+          "file": "insert.sqltest",
+          "sql": "INSERT INTO true (id, value) VALUES (1, true) RETURNING id, value",
+          "message": "syntax error at or near \"true\""
+        },
+        {
+          "source": "compat",
+          "file": "insert.sqltest",
+          "sql": "INSERT INTO false (id, true) VALUES (1, false) RETURNING id, false",
+          "message": "syntax error at or near \"false\""
+        },
+        {
+          "source": "compat",
+          "file": "upsert.sqltest",
+          "sql": "INSERT INTO nc VALUES ('aLiCe', 2) ON CONFLICT(name COLLATE NOCASE) DO UPDATE SET v = excluded.v",
+          "message": "syntax error at or near \"COLLATE\""
+        }
+      ]
+    },
+    {
+      "keyword": "UPDATE",
+      "total": 239,
+      "parser_rejected": 23,
+      "syntax_errors": 23,
+      "parser_semantic_errors": 0,
+      "rejection_rate": 0.0962,
+      "samples": [
+        {
+          "source": "compat",
+          "file": "update.sqltest",
+          "sql": "UPDATE OR IGNORE t SET id = 2 WHERE id = 1",
+          "message": "syntax error at or near \"t\""
+        },
+        {
+          "source": "compat",
+          "file": "update.sqltest",
+          "sql": "UPDATE OR IGNORE t SET a = 'x', b = NULL",
+          "message": "syntax error at or near \"t\""
+        },
+        {
+          "source": "compat",
+          "file": "update.sqltest",
+          "sql": "UPDATE OR IGNORE t SET a = 5, b = NULL",
+          "message": "syntax error at or near \"t\""
+        }
+      ]
+    },
+    {
+      "keyword": "PRAGMA",
+      "total": 20,
+      "parser_rejected": 7,
+      "syntax_errors": 7,
+      "parser_semantic_errors": 0,
+      "rejection_rate": 0.35,
+      "samples": [
+        {
+          "source": "compat",
+          "file": "delete.sqltest",
+          "sql": "PRAGMA foreign_keys = ON",
+          "message": "syntax error at or near \"ON\""
+        },
+        {
+          "source": "compat",
+          "file": "insert.sqltest",
+          "sql": "PRAGMA foreign_keys=ON",
+          "message": "syntax error at or near \"ON\""
+        },
+        {
+          "source": "regress",
+          "file": "delete",
+          "sql": "PRAGMA foreign_keys = ON",
+          "message": "syntax error at or near \"ON\""
+        }
+      ]
+    },
+    {
+      "keyword": "WITH",
+      "total": 375,
+      "parser_rejected": 5,
+      "syntax_errors": 3,
+      "parser_semantic_errors": 2,
+      "rejection_rate": 0.0133,
+      "samples": [
+        {
+          "source": "compat",
+          "file": "cte.sqltest",
+          "sql": "WITH t AS (SELECT 1), t AS (SELECT 2) SELECT * FROM t",
+          "message": "Duplicate CTE name \"t\""
+        },
+        {
+          "source": "compat",
+          "file": "cte.sqltest",
+          "sql": "WITH c AS (SELECT 5 AS x) SELECT * FROM (SELECT 1) JOIN (SELECT x WHERE EXISTS (SELECT 1 FROM c))",
+          "message": "syntax error at or near \")\""
+        },
+        {
+          "source": "compat",
+          "file": "subquery_default.sqltest",
+          "sql": "with sub1 as ( select name as sus_name from products where name = 'cap' ), sub2 as ( select concat('no ', name) as truthful_name from products where name = 'cap' ) select sub1.sus_name, sub2.truthful_name from sub1 join sub2",
+          "message": "syntax error at or near \"sub2\""
+        }
+      ]
+    },
+    {
+      "keyword": "RELEASE",
+      "total": 4,
+      "parser_rejected": 4,
+      "syntax_errors": 4,
+      "parser_semantic_errors": 0,
+      "rejection_rate": 1.0,
+      "samples": [
+        {
+          "source": "compat",
+          "file": "delete.sqltest",
+          "sql": "RELEASE inner",
+          "message": "syntax error at or near \"inner\""
+        },
+        {
+          "source": "compat",
+          "file": "delete.sqltest",
+          "sql": "RELEASE outer",
+          "message": "syntax error at or near \"outer\""
+        },
+        {
+          "source": "regress",
+          "file": "delete",
+          "sql": "RELEASE inner",
+          "message": "syntax error at or near \"inner\""
+        }
+      ]
+    },
+    {
+      "keyword": "SAVEPOINT",
+      "total": 4,
+      "parser_rejected": 4,
+      "syntax_errors": 4,
+      "parser_semantic_errors": 0,
+      "rejection_rate": 1.0,
+      "samples": [
+        {
+          "source": "compat",
+          "file": "delete.sqltest",
+          "sql": "SAVEPOINT inner",
+          "message": "syntax error at or near \"inner\""
+        },
+        {
+          "source": "compat",
+          "file": "delete.sqltest",
+          "sql": "SAVEPOINT outer",
+          "message": "syntax error at or near \"outer\""
+        },
+        {
+          "source": "regress",
+          "file": "delete",
+          "sql": "SAVEPOINT outer",
+          "message": "syntax error at or near \"outer\""
+        }
+      ]
+    },
+    {
+      "keyword": "ROLLBACK",
+      "total": 4,
+      "parser_rejected": 2,
+      "syntax_errors": 2,
+      "parser_semantic_errors": 0,
+      "rejection_rate": 0.5,
+      "samples": [
+        {
+          "source": "compat",
+          "file": "delete.sqltest",
+          "sql": "ROLLBACK TO inner",
+          "message": "syntax error at or near \"TO\""
+        },
+        {
+          "source": "regress",
+          "file": "delete",
+          "sql": "ROLLBACK TO inner",
+          "message": "syntax error at or near \"TO\""
+        }
+      ]
+    },
+    {
+      "keyword": "DELETE",
+      "total": 76,
+      "parser_rejected": 0,
+      "syntax_errors": 0,
+      "parser_semantic_errors": 0,
+      "rejection_rate": 0.0,
+      "samples": []
+    },
+    {
+      "keyword": "DROP",
+      "total": 4,
+      "parser_rejected": 0,
+      "syntax_errors": 0,
+      "parser_semantic_errors": 0,
+      "rejection_rate": 0.0,
+      "samples": []
+    },
+    {
+      "keyword": "BEGIN",
+      "total": 3,
+      "parser_rejected": 0,
+      "syntax_errors": 0,
+      "parser_semantic_errors": 0,
+      "rejection_rate": 0.0,
+      "samples": []
+    },
+    {
+      "keyword": "COMMIT",
+      "total": 2,
+      "parser_rejected": 0,
+      "syntax_errors": 0,
+      "parser_semantic_errors": 0,
+      "rejection_rate": 0.0,
+      "samples": []
+    },
+    {
+      "keyword": "EXPLAIN",
+      "total": 2,
+      "parser_rejected": 0,
+      "syntax_errors": 0,
+      "parser_semantic_errors": 0,
+      "rejection_rate": 0.0,
+      "samples": []
+    },
+    {
+      "keyword": "ALTER",
+      "total": 1,
+      "parser_rejected": 0,
+      "syntax_errors": 0,
+      "parser_semantic_errors": 0,
+      "rejection_rate": 0.0,
+      "samples": []
+    },
+    {
+      "keyword": "ATTACH",
+      "total": 1,
+      "parser_rejected": 0,
+      "syntax_errors": 0,
+      "parser_semantic_errors": 0,
+      "rejection_rate": 0.0,
+      "samples": []
+    },
+    {
+      "keyword": "END",
+      "total": 1,
+      "parser_rejected": 0,
+      "syntax_errors": 0,
+      "parser_semantic_errors": 0,
+      "rejection_rate": 0.0,
+      "samples": []
+    }
+  ],
+  "source_file_breakdown": [
+    {
+      "source": "regress",
+      "file": "insert",
+      "total": 717,
+      "parser_rejected": 127,
+      "syntax_errors": 51,
+      "parser_semantic_errors": 76,
+      "samples": [
+        {
+          "source": "regress",
+          "file": "insert",
+          "sql": "CREATE TABLE test1 (id INTEGER, name TEXT, price REAL) STRICT",
+          "message": "syntax error at or near \"STRICT\""
+        },
+        {
+          "source": "regress",
+          "file": "insert",
+          "sql": "CREATE TABLE test1 (id integer, name text, price real) STRICT",
+          "message": "syntax error at or near \"STRICT\""
+        }
+      ]
+    },
+    {
+      "source": "compat",
+      "file": "upsert.sqltest",
+      "total": 421,
+      "parser_rejected": 125,
+      "syntax_errors": 37,
+      "parser_semantic_errors": 88,
+      "samples": [
+        {
+          "source": "compat",
+          "file": "upsert.sqltest",
+          "sql": "CREATE TABLE t (id INTEGER PRIMARY KEY, name)",
+          "message": "Column \"name\" must have a type or be defined as a GENERATED column."
+        },
+        {
+          "source": "compat",
+          "file": "upsert.sqltest",
+          "sql": "CREATE TABLE u (a, b, c)",
+          "message": "Column a must have a type or be defined as a GENERATED column."
+        }
+      ]
+    },
+    {
+      "source": "compat",
+      "file": "insert.sqltest",
+      "total": 490,
+      "parser_rejected": 81,
+      "syntax_errors": 42,
+      "parser_semantic_errors": 39,
+      "samples": [
+        {
+          "source": "compat",
+          "file": "insert.sqltest",
+          "sql": "CREATE TABLE test1 (id INTEGER, name TEXT, price REAL) STRICT",
+          "message": "syntax error at or near \"STRICT\""
+        },
+        {
+          "source": "compat",
+          "file": "insert.sqltest",
+          "sql": "CREATE TABLE test1 (id integer, name text, price real) STRICT",
+          "message": "syntax error at or near \"STRICT\""
+        }
+      ]
+    },
+    {
+      "source": "regress",
+      "file": "update",
+      "total": 495,
+      "parser_rejected": 67,
+      "syntax_errors": 43,
+      "parser_semantic_errors": 24,
+      "samples": [
+        {
+          "source": "regress",
+          "file": "update",
+          "sql": "CREATE TABLE temp (a,b,c)",
+          "message": "Column a must have a type or be defined as a GENERATED column."
+        },
+        {
+          "source": "regress",
+          "file": "update",
+          "sql": "CREATE TABLE temp (a,b,c)",
+          "message": "Column a must have a type or be defined as a GENERATED column."
+        }
+      ]
+    },
+    {
+      "source": "regress",
+      "file": "cte",
+      "total": 369,
+      "parser_rejected": 67,
+      "syntax_errors": 1,
+      "parser_semantic_errors": 66,
+      "samples": [
+        {
+          "source": "regress",
+          "file": "cte",
+          "sql": "CREATE TABLE t(x)",
+          "message": "Column x must have a type or be defined as a GENERATED column."
+        },
+        {
+          "source": "regress",
+          "file": "cte",
+          "sql": "CREATE TABLE t(x)",
+          "message": "Column x must have a type or be defined as a GENERATED column."
+        }
+      ]
+    },
+    {
+      "source": "regress",
+      "file": "distinct",
+      "total": 172,
+      "parser_rejected": 45,
+      "syntax_errors": 2,
+      "parser_semantic_errors": 43,
+      "samples": [
+        {
+          "source": "regress",
+          "file": "distinct",
+          "sql": "CREATE TABLE distinct_test (x)",
+          "message": "Column x must have a type or be defined as a GENERATED column."
+        },
+        {
+          "source": "regress",
+          "file": "distinct",
+          "sql": "CREATE TABLE distinct_test (x)",
+          "message": "Column x must have a type or be defined as a GENERATED column."
+        }
+      ]
+    },
+    {
+      "source": "compat",
+      "file": "distinct.sqltest",
+      "total": 144,
+      "parser_rejected": 34,
+      "syntax_errors": 2,
+      "parser_semantic_errors": 32,
+      "samples": [
+        {
+          "source": "compat",
+          "file": "distinct.sqltest",
+          "sql": "CREATE TABLE distinct_test (x)",
+          "message": "Column x must have a type or be defined as a GENERATED column."
+        },
+        {
+          "source": "compat",
+          "file": "distinct.sqltest",
+          "sql": "CREATE TABLE distinct_pairs (a, b)",
+          "message": "Column a must have a type or be defined as a GENERATED column."
+        }
+      ]
+    },
+    {
+      "source": "regress",
+      "file": "create_table",
+      "total": 77,
+      "parser_rejected": 32,
+      "syntax_errors": 9,
+      "parser_semantic_errors": 23,
+      "samples": [
+        {
+          "source": "regress",
+          "file": "create_table",
+          "sql": "CREATE TABLE t4 (a, unique(b))",
+          "message": "Column a must have a type or be defined as a GENERATED column."
+        },
+        {
+          "source": "regress",
+          "file": "create_table",
+          "sql": "CREATE TABLE t2 (a,b, unique(a,b), primary key(a,b))",
+          "message": "Column a must have a type or be defined as a GENERATED column."
+        }
+      ]
+    },
+    {
+      "source": "compat",
+      "file": "update.sqltest",
+      "total": 251,
+      "parser_rejected": 31,
+      "syntax_errors": 23,
+      "parser_semantic_errors": 8,
+      "samples": [
+        {
+          "source": "compat",
+          "file": "update.sqltest",
+          "sql": "CREATE TABLE temp (a,b,c)",
+          "message": "Column a must have a type or be defined as a GENERATED column."
+        },
+        {
+          "source": "compat",
+          "file": "update.sqltest",
+          "sql": "CREATE TABLE temp (a,b NOT NULL,c)",
+          "message": "Column a must have a type or be defined as a GENERATED column."
+        }
+      ]
+    },
+    {
+      "source": "regress",
+      "file": "delete",
+      "total": 238,
+      "parser_rejected": 30,
+      "syntax_errors": 23,
+      "parser_semantic_errors": 7,
+      "samples": [
+        {
+          "source": "regress",
+          "file": "delete",
+          "sql": "CREATE TABLE t (a PRIMARY KEY)",
+          "message": "Column a must have a type or be defined as a GENERATED column."
+        },
+        {
+          "source": "regress",
+          "file": "delete",
+          "sql": "SELECT id, name, score FROM clear_me INDEXED BY clear_me_name",
+          "message": "syntax error at or near \"BY\""
+        }
+      ]
+    },
+    {
+      "source": "regress",
+      "file": "create_index",
+      "total": 91,
+      "parser_rejected": 28,
+      "syntax_errors": 1,
+      "parser_semantic_errors": 27,
+      "samples": [
+        {
+          "source": "regress",
+          "file": "create_index",
+          "sql": "CREATE TABLE \"t t\" (\"a a\")",
+          "message": "Column \"a a\" must have a type or be defined as a GENERATED column."
+        },
+        {
+          "source": "regress",
+          "file": "create_index",
+          "sql": "CREATE TABLE t1(a, b)",
+          "message": "Column a must have a type or be defined as a GENERATED column."
+        }
+      ]
+    },
+    {
+      "source": "compat",
+      "file": "create_table.sqltest",
+      "total": 70,
+      "parser_rejected": 28,
+      "syntax_errors": 9,
+      "parser_semantic_errors": 19,
+      "samples": [
+        {
+          "source": "compat",
+          "file": "create_table.sqltest",
+          "sql": "CREATE TABLE t4 (a, unique(b))",
+          "message": "Column a must have a type or be defined as a GENERATED column."
+        },
+        {
+          "source": "compat",
+          "file": "create_table.sqltest",
+          "sql": "CREATE TABLE t2 (a,b, unique(a,b), primary key(a,b))",
+          "message": "Column a must have a type or be defined as a GENERATED column."
+        }
+      ]
+    },
+    {
+      "source": "compat",
+      "file": "delete.sqltest",
+      "total": 184,
+      "parser_rejected": 25,
+      "syntax_errors": 20,
+      "parser_semantic_errors": 5,
+      "samples": [
+        {
+          "source": "compat",
+          "file": "delete.sqltest",
+          "sql": "CREATE TABLE t (a PRIMARY KEY)",
+          "message": "Column a must have a type or be defined as a GENERATED column."
+        },
+        {
+          "source": "compat",
+          "file": "delete.sqltest",
+          "sql": "SELECT id, name, score FROM clear_me INDEXED BY clear_me_name",
+          "message": "syntax error at or near \"BY\""
+        }
+      ]
+    },
+    {
+      "source": "compat",
+      "file": "create_index.sqltest",
+      "total": 70,
+      "parser_rejected": 24,
+      "syntax_errors": 0,
+      "parser_semantic_errors": 24,
+      "samples": [
+        {
+          "source": "compat",
+          "file": "create_index.sqltest",
+          "sql": "CREATE TABLE \"t t\" (\"a a\")",
+          "message": "Column \"a a\" must have a type or be defined as a GENERATED column."
+        },
+        {
+          "source": "compat",
+          "file": "create_index.sqltest",
+          "sql": "CREATE TABLE t1(a, b)",
+          "message": "Column a must have a type or be defined as a GENERATED column."
+        }
+      ]
+    },
+    {
+      "source": "compat",
+      "file": "cte.sqltest",
+      "total": 248,
+      "parser_rejected": 13,
+      "syntax_errors": 1,
+      "parser_semantic_errors": 12,
+      "samples": [
+        {
+          "source": "compat",
+          "file": "cte.sqltest",
+          "sql": "CREATE TABLE t(x, y)",
+          "message": "Column x must have a type or be defined as a GENERATED column."
+        },
+        {
+          "source": "compat",
+          "file": "cte.sqltest",
+          "sql": "CREATE TABLE t(a INTEGER PRIMARY KEY, b)",
+          "message": "Column b must have a type or be defined as a GENERATED column."
+        }
+      ]
+    },
+    {
+      "source": "compat",
+      "file": "join_default.sqltest",
+      "total": 46,
+      "parser_rejected": 7,
+      "syntax_errors": 7,
+      "parser_semantic_errors": 0,
+      "samples": [
+        {
+          "source": "compat",
+          "file": "join_default.sqltest",
+          "sql": "select users.first_name, products.name from users join products where products.id = 1 limit 2",
+          "message": "syntax error at or near \"where\""
+        },
+        {
+          "source": "compat",
+          "file": "join_default.sqltest",
+          "sql": "select users.first_name, products.name from users join products where users.id = 1 limit 2",
+          "message": "syntax error at or near \"where\""
+        }
+      ]
+    },
+    {
+      "source": "regress",
+      "file": "views",
+      "total": 139,
+      "parser_rejected": 6,
+      "syntax_errors": 3,
+      "parser_semantic_errors": 3,
+      "samples": [
+        {
+          "source": "regress",
+          "file": "views",
+          "sql": "CREATE VIEW v_vb([col one]) AS SELECT a FROM t_vb",
+          "message": "syntax error at or near \"[\""
+        },
+        {
+          "source": "regress",
+          "file": "views",
+          "sql": "SELECT [col one] FROM v_vb",
+          "message": "syntax error at or near \"one\""
+        }
+      ]
+    },
+    {
+      "source": "regress",
+      "file": "select/default",
+      "total": 96,
+      "parser_rejected": 5,
+      "syntax_errors": 4,
+      "parser_semantic_errors": 1,
+      "samples": [
+        {
+          "source": "regress",
+          "file": "select/default",
+          "sql": "select `users`.id from [users] where users.[id] = 5",
+          "message": "syntax error at or near \"[\""
+        },
+        {
+          "source": "regress",
+          "file": "select/default",
+          "sql": "select \"users\".`id` from users where `users`.[id] = 5",
+          "message": "syntax error at or near \"[\""
+        }
+      ]
+    },
+    {
+      "source": "compat",
+      "file": "select_default.sqltest",
+      "total": 94,
+      "parser_rejected": 5,
+      "syntax_errors": 4,
+      "parser_semantic_errors": 1,
+      "samples": [
+        {
+          "source": "compat",
+          "file": "select_default.sqltest",
+          "sql": "select `users`.id from [users] where users.[id] = 5",
+          "message": "syntax error at or near \"[\""
+        },
+        {
+          "source": "compat",
+          "file": "select_default.sqltest",
+          "sql": "select \"users\".`id` from users where `users`.[id] = 5",
+          "message": "syntax error at or near \"[\""
+        }
+      ]
+    },
+    {
+      "source": "compat",
+      "file": "window_default.sqltest",
+      "total": 52,
+      "parser_rejected": 5,
+      "syntax_errors": 0,
+      "parser_semantic_errors": 5,
+      "samples": [
+        {
+          "source": "compat",
+          "file": "window_default.sqltest",
+          "sql": "SELECT name, sum(price) OVER win1, max(price) OVER win1 FROM products WINDOW win1 AS (PARTITION BY id), win1 AS (PARTITION BY price) ORDER BY name",
+          "message": "window \"win1\" is already defined"
+        },
+        {
+          "source": "compat",
+          "file": "window_default.sqltest",
+          "sql": "SELECT sum(price) OVER nonexistent FROM products",
+          "message": "window \"nonexistent\" does not exist"
+        }
+      ]
+    },
+    {
+      "source": "compat",
+      "file": "subquery_default.sqltest",
+      "total": 46,
+      "parser_rejected": 4,
+      "syntax_errors": 4,
+      "parser_semantic_errors": 0,
+      "samples": [
+        {
+          "source": "compat",
+          "file": "subquery_default.sqltest",
+          "sql": "select sub1.sus_name, sub2.truthful_name from ( select name as sus_name from products where name = 'cap' ) sub1 join ( select concat('no ', name) as truthful_name from products where name = 'cap' ) sub2",
+          "message": "syntax error at or near \"sub2\""
+        },
+        {
+          "source": "compat",
+          "file": "subquery_default.sqltest",
+          "sql": "with sub1 as ( select name as sus_name from products where name = 'cap' ), sub2 as ( select concat('no ', name) as truthful_name from products where name = 'cap' ) select sub1.sus_name, sub2.truthful_name from sub1 join sub2",
+          "message": "syntax error at or near \"sub2\""
+        }
+      ]
+    },
+    {
+      "source": "compat",
+      "file": "agg-functions_default.sqltest",
+      "total": 50,
+      "parser_rejected": 0,
+      "syntax_errors": 0,
+      "parser_semantic_errors": 0,
+      "samples": []
+    },
+    {
+      "source": "compat",
+      "file": "groupby_default.sqltest",
+      "total": 31,
+      "parser_rejected": 0,
+      "syntax_errors": 0,
+      "parser_semantic_errors": 0,
+      "samples": []
+    },
+    {
+      "source": "compat",
+      "file": "orderby_default.sqltest",
+      "total": 28,
+      "parser_rejected": 0,
+      "syntax_errors": 0,
+      "parser_semantic_errors": 0,
+      "samples": []
+    },
+    {
+      "source": "compat",
+      "file": "union_all.sqltest",
+      "total": 8,
+      "parser_rejected": 0,
+      "syntax_errors": 0,
+      "parser_semantic_errors": 0,
+      "samples": []
+    },
+    {
+      "source": "compat",
+      "file": "generated_columns",
+      "total": 1,
+      "parser_rejected": 0,
+      "syntax_errors": 0,
+      "parser_semantic_errors": 0,
+      "samples": []
+    }
+  ],
+  "compatibility_priorities": [
+    {
+      "priority": "P0",
+      "gap": "Typeless table columns in CREATE TABLE",
+      "count": 471,
+      "family": "parser_semantic_column_type",
+      "recommendation": "SQLite allows column declarations without type names. DuckDB's grammar already accepts them; the rejection is a PEGTransformer parser-stage check (ColumnDefinition). A SQLite compatibility mode should relax this validation policy (or default typeless columns to a dialect affinity) rather than rewriting the PEG rules."
+    },
+    {
+      "priority": "P0",
+      "gap": "SQLite DDL/table options and statement forms: STRICT, WITHOUT ROWID, AUTOINCREMENT",
+      "count": 86,
+      "family": "syntax_error_at_or_near",
+      "recommendation": "Add explicit SQLite grammar alternatives via overlay (e.g. table option STRICT / WITHOUT ROWID, INTEGER PRIMARY KEY AUTOINCREMENT, SQLite conflict clauses) rather than pre-processing SQL. Keep the upstream grammar pristine and apply an ordered overlay in SQLite dialect mode."
+    },
+    {
+      "priority": "P0",
+      "gap": "SQLite transaction-control forms and trigger bodies (BEGIN ... END, IMMEDIATE/DEFERRED/EXCLUSIVE, SAVEPOINT/RELEASE)",
+      "count": 49,
+      "family": "syntax_error_at_or_near",
+      "recommendation": "DuckDB's BEGIN/COMMIT grammar does not cover SQLite's trigger BEGIN ... END blocks or SAVEPOINT/RELEASE semantics. Add overlay rules for CREATE TRIGGER ... BEGIN ... END and transaction modes, gated to SQLite dialect mode so DuckDB's native parse remains 1:1."
+    },
+    {
+      "priority": "P1",
+      "gap": "SQLite bracket-quoted identifiers and conflict/constraint syntax",
+      "count": 43,
+      "family": "syntax_error_at_or_near",
+      "recommendation": "Accept SQLite's [identifier] quoting (lexer/identifier overlay), and add SQLite ON CONFLICT clauses on column/table constraints, COLLATE NOCASE/RTRIM/BINARY in constraints, and PRIMARY KEY DESC. Note OR REPLACE|IGNORE + ON CONFLICT is parser-stage semantic; decide dialect policy explicitly."
+    },
+    {
+      "priority": "P1",
+      "gap": "SQLite conflict clauses and non-DuckDB DML/DQL extensions (INDEXED BY, UPDATE OR ..., JOIN ... WHERE without ON, CREATE INDEX expressions)",
+      "count": 57,
+      "family": "syntax_error_at_or_near",
+      "recommendation": "Add or relax grammar alternatives for INDEXED BY (parse-only hint), UPDATE OR action, and SQLite join WHERE binding. Avoid changing global ordered-choice order before DuckDB-specific alternatives; append dialect-gated choices where possible."
+    },
+    {
+      "priority": "P1",
+      "gap": "Parser-stage semantic policies that SQLite accepts: FK CASCADE/SET NULL/SET DEFAULT, duplicate CTE names, OR REPLACE|IGNORE with ON CONFLICT, UPDATE SET qualified target, window reuse",
+      "count": 29,
+      "family": "parser_semantic_*",
+      "recommendation": "These are grammar-accepted but rejected by DuckDB's PEGTransformer validation layer. Implement them as explicit dialect-gated validation policies (not grammar edits) so a SQLite mode can relax them while DuckDB mode keeps 1:1 behavior."
+    },
+    {
+      "priority": "P2",
+      "gap": "Parser-stage edge semantics and identifier keywords (true/false as table names, ANY type, parameter numbering, window frames)",
+      "count": 39,
+      "family": "mixed",
+      "recommendation": "Handle remaining low-frequency parser errors after P0/P1: SQLite type names (ANY), keyword identifiers (true/false), parameter number tolerance for ?0 in SQLite-compatible mode, and SQLite collation/type names. Track as a golden gap list that must shrink with each overlay version."
+    }
+  ],
+  "gap_categories": [
+    {
+      "category": "parser_syntax_gap",
+      "meaning": "PEG grammar rejection (syntax error at or near a token)",
+      "count": 286
+    },
+    {
+      "category": "parser_stage_semantic_gap",
+      "meaning": "Grammar accepts, DuckDB PEGTransformer throws ParserException (still reported as Parser Error by CLI)",
+      "count": 503
+    },
+    {
+      "category": "accepted_but_catalog_binder_semantic_gap",
+      "meaning": "Parser accepts; DuckDB fails later in Catalog/Binder/Binder/etc. Not a parser syntax difference",
+      "count": 3094
+    },
+    {
+      "category": "accepted_without_error",
+      "meaning": "DuckDB executes statement without error on an empty database",
+      "count": 745
+    }
+  ]
+}
