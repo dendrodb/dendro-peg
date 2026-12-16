@@ -1,0 +1,8 @@
+[package]
+name = "dendro-peg-grammar"
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+description = "DuckDB PEG grammar loader, parser, validator and IR for dendro-peg"
+
+[dependencies]

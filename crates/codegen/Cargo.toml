@@ -1,0 +1,13 @@
+[package]
+name = "dendro-peg-codegen"
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+description = "Code generation backends (C++ first, Rust ready) for dendro-peg"
+
+[dependencies]
+dendro-peg-grammar = { path = "../grammar" }
+
+[[bin]]
+name = "dendro-peg-codegen"
+path = "src/bin/dendro-peg-codegen.rs"
