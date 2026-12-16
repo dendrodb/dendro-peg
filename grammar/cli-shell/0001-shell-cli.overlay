@@ -1,0 +1,17 @@
+# DuckDB v2.0.1 CLI grammar extension: ShellGrammarExtension
+#
+# Provenance: tools/shell/shell_grammar_extension.cpp in DuckDB v2.0.1
+# (commit 8d78114e90a53823803660bf821f6073ac87da8c), MIT licensed.
+# The unmodified `duckdb` CLI enables this GrammarExtension on startup via
+# `CALL add_grammar_extension('shell')`.  It adds a bare-expression/table-name
+# statement as the last alternative of Statement:
+#
+#   GrammarChange::AddRule("ExpressionStatement <- List(ExpressionAlias)", ...)
+#   GrammarChange::AddRule("ExpressionAlias <- ColIdExpression / ExpressionAsCollabel / Expression")
+#   GrammarChange::AddChoice("Statement", "ExpressionStatement")
+#
+# Applying this overlay reproduces the CLI's grammar; the pristine vendor
+# grammar without this overlay is the DuckDB library PEG grammar.
+add-rule ExpressionStatement <- List(ExpressionAlias)
+add-rule ExpressionAlias <- ColIdExpression / ExpressionAsCollabel / Expression
+add-choice Statement <- ExpressionStatement

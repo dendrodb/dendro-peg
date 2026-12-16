@@ -7,7 +7,7 @@ pub mod keyword;
 pub mod loader;
 pub mod overlay;
 
-pub use expand::{expand_rule, reachable_rules};
+pub use expand::{expand_rule, expand_expr, expr_references, reachable_rules};
 pub use grammar::{
     parse_peg_rules, parse_single_rule, Expr, Grammar, GrammarError, Rule,
 };
@@ -17,7 +17,7 @@ pub use keyword::{
     KEYWORD_TYPE_NAME, KEYWORD_UNRESERVED,
 };
 pub use loader::{
-    check_undefined_rules, check_unused_rules, load_vendor, load_vendor_with_overlays,
+    check_undefined_rules, check_unused_rules, load_vendor, load_vendor_with_overlay_dirs, load_vendor_with_overlays,
     rule_references, LoadedGrammar,
 };
 pub use overlay::{apply_overlay, load_overlays, Directive, OverlayPatch};

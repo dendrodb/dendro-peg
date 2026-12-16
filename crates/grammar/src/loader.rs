@@ -278,29 +278,28 @@ pub fn load_vendor(root: &Path) -> Result<LoadedGrammar, GrammarError> {
     })
 }
 
-/// Loads a vendor tree then applies explicit overlay files.  Overlay files are
-/// ordinary `.gram` fragments appended in sorted order after the pristine
-/// grammar, or patch files (see `docs/ADR-grammar-rule-compat.md`).  Phase 1
-/// ships no overlays; this hook keeps the overlay path on the same validation
-/// and codegen pipeline.
-pub fn load_vendor_with_overlays(
+/// Loads a vendor tree then applies explicit overlay files from one or more
+/// overlay directories.  Overlay files are applied in filename order (stable
+/// across directories); the pristine vendor grammar remains untouched.
+pub fn load_vendor_with_overlay_dirs(
     vendor_root: &Path,
-    overlay_dir: Option<&Path>,
+    overlay_dirs: &[PathBuf],
 ) -> Result<LoadedGrammar, GrammarError> {
     let base = load_vendor(vendor_root)?;
-    let Some(overlay_dir) = overlay_dir else {
-        return Ok(base);
-    };
-    if !overlay_dir.exists() {
+    let mut patches: Vec<crate::overlay::OverlayPatch> = Vec::new();
+    for dir in overlay_dirs {
+        if !dir.exists() {
+            continue;
+        }
+        patches.extend(crate::overlay::load_overlays(dir)?);
+    }
+    if patches.is_empty() {
         return Ok(base);
     }
-    let overlays = crate::overlay::load_overlays(overlay_dir)?;
-    if overlays.is_empty() {
-        return Ok(base);
-    }
+    patches.sort_by(|a, b| a.filename.cmp(&b.filename));
     let mut grammar = base.grammar.clone();
     let mut combined = base.combined_contents.clone();
-    for patch in overlays {
+    for patch in patches {
         combined.push_str(&patch.grammar_text);
         if !combined.ends_with('\n') {
             combined.push('\n');
@@ -318,6 +317,17 @@ pub fn load_vendor_with_overlays(
         combined_contents: combined,
         warnings,
     })
+}
+
+/// Convenience wrapper for a single optional overlay directory.
+pub fn load_vendor_with_overlays(
+    vendor_root: &Path,
+    overlay_dir: Option<&Path>,
+) -> Result<LoadedGrammar, GrammarError> {
+    match overlay_dir {
+        Some(dir) => load_vendor_with_overlay_dirs(vendor_root, &[dir.to_path_buf()]),
+        None => load_vendor(vendor_root),
+    }
 }
 
 #[allow(dead_code)]
