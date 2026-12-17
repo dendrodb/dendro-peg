@@ -580,8 +580,11 @@ fn generated_rust_parser_sqlite_profile_accepts_sqlite_smoke_file() {
 #[test]
 fn parse_tree_api_exposes_tokens_and_rule_structure_for_both_profiles() {
     let spec = dendro_peg_rust_parser::grammar_spec();
-    let tree = dendro_peg_rust_parser::parse_sql_tree("SELECT a + 1 FROM t")
-        .expect("duckdb parse tree");
+    let tree = dendro_peg_rust_parser::parse_sql_tree(
+        "SELECT a + 1 FROM t",
+        dendro_peg_rust_parser::DialectProfile::DuckDb,
+    )
+    .expect("duckdb parse tree");
     assert_eq!(tree.tokens[0].text, "SELECT");
     assert_eq!(
         spec.rule_names
@@ -593,8 +596,9 @@ fn parse_tree_api_exposes_tokens_and_rule_structure_for_both_profiles() {
     assert!(tree.tokens.iter().any(|t| t.text == "a"));
     assert_eq!(tree.tokens.last().map(|t| t.text.as_str()), Some(""));
 
-    let sqlite_tree = dendro_peg_rust_parser::parse_sql_tree_sqlite(
+    let sqlite_tree = dendro_peg_rust_parser::parse_sql_tree(
         "SELECT [col one] FROM [t]",
+        dendro_peg_rust_parser::DialectProfile::Sqlite,
     )
     .expect("sqlite profile parse tree");
     assert_eq!(sqlite_tree.tokens[0].text, "SELECT");

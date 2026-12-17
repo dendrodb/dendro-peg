@@ -157,13 +157,14 @@ docs/, reports/                 ADR, architecture, SQLite superset notes, deviat
 
 ## Parse-tree bridge API
 
-The Rust parser exports `parse_sql_tree` / `parse_sql_tree_bytes` (duckdb
-profile) and `parse_sql_tree_sqlite` / `parse_sql_tree_sqlite_bytes`
-(sqlite-superset profile) returning
-`ParseTree { normalized_sql, tokens, nodes, root }`.  `dendro-parse` consumes
-this tree for the SLT(Duck) DuckDB->IR lowering (`dendro.*` dialect nodes,
-comments as structured trivia); the vendored grammar and accept/reject
-classification are unchanged.  See docs/SLT-DUCK-E2E.md.
+The Rust parser exports `parse_sql_tree(sql, profile)` /
+`parse_sql_tree_bytes(sql, profile)` taking a `DialectProfile` enum
+(`DialectProfile::DuckDb` or `DialectProfile::Sqlite`) and returning
+`ParseTree { normalized_sql, tokens, nodes, root }`.  There are no separate
+per-profile tree functions.  `dendro-parse` consumes this tree for the
+SLT(Duck) DuckDB->IR lowering (`duckdb.*` dialect nodes, comments as
+structured trivia); the vendored grammar and accept/reject classification are
+unchanged.  See docs/SLT-DUCK-E2E.md.
 
 ## Scope and non-goals
 

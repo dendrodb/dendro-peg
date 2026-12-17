@@ -5,8 +5,9 @@ profile：`duckdb`（CLI 对齐）与 `sqlite`（SQLite 3.50.4 超集）。除�
 accept/reject API 外，Rust 生成解析器暴露 **parse-tree API**：
 
 ```rust
-let tree = dendro_peg_rust_parser::parse_sql_tree(sql)?;        // DuckDB profile
-let tree = dendro_peg_rust_parser::parse_sql_tree_sqlite(sql)?; // SQLite superset
+use dendro_peg_rust_parser::{parse_sql_tree, DialectProfile};
+let tree = parse_sql_tree(sql, DialectProfile::DuckDb)?;   // DuckDB profile
+let tree = parse_sql_tree(sql, DialectProfile::Sqlite)?;   // SQLite superset
 // tree.normalized_sql / tree.tokens / tree.nodes / tree.root
 ```
 
