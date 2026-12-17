@@ -215,8 +215,8 @@ fn parse_directive(stmt: &str) -> Result<Directive, GrammarError> {
             // allow whitespace before '<-'
             let trimmed = rule.trim();
             let rest = body.trim_start();
-            if rest.starts_with("<-") {
-                (trimmed, rest[2..].trim())
+            if let Some(rest) = rest.strip_prefix("<-") {
+                (trimmed, rest.trim())
             } else {
                 let (r, c) = split_arrow(rest).ok_or_else(|| {
                     GrammarError::new("expected '<rule> <- <old> => <new>'")

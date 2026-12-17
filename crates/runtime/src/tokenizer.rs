@@ -380,10 +380,8 @@ impl<'a> ParserTokenizer<'a> {
 
     fn push_operator_token(&mut self, start: usize, end: usize) -> Result<(), ParseError> {
         let mut end_pos = end;
-        let mut has_special = false;
-        for pos in start..end_pos {
-            let operator_char = self.sql[pos];
-            if matches!(
+        let has_special = self.sql[start..end_pos].iter().any(|&operator_char| {
+            matches!(
                 operator_char,
                 b'~' | b'!'
                     | b'@'
@@ -394,11 +392,8 @@ impl<'a> ParserTokenizer<'a> {
                     | b'|'
                     | b'`'
                     | b'?'
-            ) {
-                has_special = true;
-                break;
-            }
-        }
+            )
+        });
         if !has_special {
             while end_pos > start + 1
                 && (self.sql[end_pos - 1] == b'+' || self.sql[end_pos - 1] == b'-')
@@ -540,30 +535,17 @@ impl<'a> ParserTokenizer<'a> {
                     }
                 }
                 TokenizeState::Numeric => {
-                    let mut stay_numeric = false;
-                    if character_is_initial_number(c) {
-                        stay_numeric = true;
-                    } else if c == b'_'
-                        && i >= 1
-                        && is_digit(self.sql[i - 1])
-                        && i + 1 < len
-                        && is_digit(self.sql[i + 1])
-                    {
-                        stay_numeric = true;
-                    } else if character_is_scientific(c)
-                        && !character_is_scientific(self.sql[i - 1])
-                    {
-                        if is_digit(self.sql[last_pos]) {
-                            stay_numeric = true;
-                        } else if is_digit(self.sql[i - 1]) {
-                            stay_numeric = true;
-                        }
-                    }
-                    if !stay_numeric && (c == b'+' || c == b'-') {
-                        if character_is_scientific(self.sql[i - 1]) {
-                            stay_numeric = true;
-                        }
-                    }
+                    let stay_numeric = character_is_initial_number(c)
+                        || (c == b'_'
+                            && i >= 1
+                            && is_digit(self.sql[i - 1])
+                            && i + 1 < len
+                            && is_digit(self.sql[i + 1]))
+                        || (character_is_scientific(c)
+                            && !character_is_scientific(self.sql[i - 1])
+                            && (is_digit(self.sql[last_pos]) || is_digit(self.sql[i - 1])))
+                        || (c == b'+' || c == b'-')
+                            && character_is_scientific(self.sql[i - 1]);
                     if !stay_numeric {
                         while !character_is_initial_number(self.sql[i - 1]) {
                             i -= 1;
@@ -674,23 +656,15 @@ impl<'a> ParserTokenizer<'a> {
                 TokenizeState::DollarQuotedString => {
                     i = skip_tokenizer_bytes(self.sql, i, b'$', b'$');
                     c = self.sql[i];
-                    if c != b'$' {
-                        // break
-                    } else if i + 1 >= len {
-                        // break
-                    } else {
+                    if c == b'$' && i + 1 < len {
                         let start = i + 1;
                         let mut end = start;
                         while end < len && self.sql[end] != b'$' {
                             end += 1;
                         }
-                        let matched = if end >= len {
-                            false
-                        } else if end - start != dollar_quote_marker.len() {
-                            false
-                        } else {
-                            &self.sql[start..end] == dollar_quote_marker.as_bytes()
-                        };
+                        let matched = end < len
+                            && end - start == dollar_quote_marker.len()
+                            && &self.sql[start..end] == dollar_quote_marker.as_bytes();
                         if matched {
                             self.push_token(last_pos, end + 1, TokenType::StringLiteral, false)?;
                             dollar_quote_marker.clear();

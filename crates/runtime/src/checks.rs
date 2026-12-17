@@ -284,20 +284,17 @@ struct WindowScope {
 }
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
+#[derive(Default)]
 enum FrameBoundary {
     UnboundedPreceding,
     UnboundedFollowing,
     CurrentRowRange,
     ExprPrecedingRange,
     ExprFollowingRange,
+    #[default]
     Invalid,
 }
 
-impl Default for FrameBoundary {
-    fn default() -> Self {
-        FrameBoundary::Invalid
-    }
-}
 
 #[derive(Clone, Copy, Debug, Default)]
 struct ParsedBound {
@@ -563,12 +560,7 @@ impl<'a> Checker<'a> {
         if !self.has_id(rule_id) {
             return None;
         }
-        for &element in elements {
-            if is_rule(self.nodes, Some(element), rule_id) {
-                return Some(element);
-            }
-        }
-        None
+        elements.iter().find(|&&element| is_rule(self.nodes, Some(element), rule_id)).copied()
     }
 
     fn check_insert_statement(&mut self, node: NodeId) -> bool {
@@ -1123,11 +1115,9 @@ impl<'a> Checker<'a> {
                     has_order = true;
                 } else if is_rule(self.nodes, inner, self.id_FrameClause)
                     && self.has_id(self.id_FrameClause)
-                {
-                    if !self.analyze_frame_clause(inner.unwrap(), &mut frame_default) {
+                    && !self.analyze_frame_clause(inner.unwrap(), &mut frame_default) {
                         return false;
                     }
-                }
             }
         }
         let frame_nondefault = !frame_default;

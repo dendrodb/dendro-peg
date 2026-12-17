@@ -130,9 +130,7 @@ fn replace_unicode_spaces(
     let mut prev = 0usize;
     for usp in unicode_spaces {
         new_query.extend_from_slice(&query[prev..usp.pos]);
-        for _ in 0..usp.bytes {
-            new_query.push(b' ');
-        }
+        new_query.extend(std::iter::repeat_n(b' ', usp.bytes));
         prev = usp.pos + usp.bytes;
     }
     new_query.extend_from_slice(&query[prev..]);
@@ -165,40 +163,28 @@ fn strip_unicode_spaces(query: &[u8]) -> Option<Vec<u8>> {
                 let mut jumped = false;
                 while pos + 2 < qsize {
                     let c0 = query[pos];
-                    if c0 == 0xC2 {
-                        if query[pos + 1] == 0xA0 {
+                    if c0 == 0xC2
+                        && query[pos + 1] == 0xA0 {
                             unicode_spaces.push(UnicodeSpace {
                                 pos,
                                 bytes: NBSP_LEN,
                             });
                         }
-                    }
                     if c0 == 0xE2 {
                         if query[pos + 1] == 0x80 {
-                            if query[pos + 2] >= 0x80 && query[pos + 2] <= 0x8B {
-                                unicode_spaces.push(UnicodeSpace {
-                                    pos,
-                                    bytes: USP_LEN,
-                                });
-                            } else if query[pos + 2] == 0xAF {
+                            if (0x80..=0x8B).contains(&query[pos + 2]) || query[pos + 2] == 0xAF {
                                 unicode_spaces.push(UnicodeSpace {
                                     pos,
                                     bytes: USP_LEN,
                                 });
                             }
-                        } else if query[pos + 1] == 0x81 {
-                            if query[pos + 2] == 0x9F {
-                                unicode_spaces.push(UnicodeSpace {
-                                    pos,
-                                    bytes: USP_LEN,
-                                });
-                            } else if query[pos + 2] == 0xA0 {
+                        } else if query[pos + 1] == 0x81
+                            && (query[pos + 2] == 0x9F || query[pos + 2] == 0xA0) {
                                 unicode_spaces.push(UnicodeSpace {
                                     pos,
                                     bytes: USP_LEN,
                                 });
                             }
-                        }
                     } else if c0 == 0xE3 {
                         if query[pos + 1] == 0x80 && query[pos + 2] == 0x80 {
                             unicode_spaces.push(UnicodeSpace {
@@ -282,7 +268,7 @@ fn strip_unicode_spaces(query: &[u8]) -> Option<Vec<u8>> {
                 let mut jumped = false;
                 while pos + 2 < qsize {
                     if query[pos] == b'$'
-                        && qsize - (pos + 1) >= dollar_quote_tag.len() + 1
+                        && qsize - (pos + 1) > dollar_quote_tag.len()
                         && query[pos + dollar_quote_tag.len() + 1] == b'$'
                         && query[pos + 1..pos + 1 + dollar_quote_tag.len()]
                             == dollar_quote_tag[..]

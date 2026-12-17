@@ -610,11 +610,7 @@ impl<'a> MatchState<'a> {
         self.pos += 1;
         self.record_pos();
         if allows_continuation {
-            loop {
-                let next = match self.current() {
-                    Some(next) => next,
-                    None => break,
-                };
+            while let Some(next) = self.current() {
                 if !next.preceded_by_newline {
                     break;
                 }
@@ -654,11 +650,7 @@ impl<'a> MatchState<'a> {
         let mut end_offset = start_offset;
         let mut text = String::new();
         let mut token_count = 0usize;
-        loop {
-            let next = match self.tokens.get(pos) {
-                Some(next) => next,
-                None => break,
-            };
+        while let Some(next) = self.tokens.get(pos) {
             if next.offset != end_offset || !is_name_part(next) {
                 break;
             }
@@ -942,8 +934,7 @@ mod tests {
 
     #[test]
     fn node_helpers_match_cpp_semantics() {
-        let mut nodes: Vec<Node> = Vec::new();
-        nodes.push(Node::new(NodeKind::Literal, 0, 1, 0, 1, vec![]));
+        let nodes: Vec<Node> = vec![Node::new(NodeKind::Literal, 0, 1, 0, 1, vec![])];
         assert_eq!(nodes[0].aux, 1);
     }
 }

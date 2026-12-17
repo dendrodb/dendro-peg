@@ -379,9 +379,8 @@ fn generated_rust_parser_sqlite_profile_accepts_extensions_and_rejects_invalid()
     assert!(!parse_sql("PRAGMA foreign_keys = ON").accepted);
     assert!(!parse_sql("CREATE TABLE t (a INT) STRICT").accepted);
     assert!(!parse_sql("SELECT [col one] FROM v_vb").accepted);
-    assert_eq!(
-        parse_sql_sqlite("SELECT [1, 2, 3][1:2]").accepted,
-        true
+    assert!(
+        parse_sql_sqlite("SELECT [1, 2, 3][1:2]").accepted
     );
     // Byte-oriented entry point uses the same profile behaviour.
     assert!(parse_sql_bytes_sqlite(b"CREATE TABLE [t] ([a one])").accepted);
