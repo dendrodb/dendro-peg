@@ -5,16 +5,16 @@ This is a cross-repository reporting gate:
   * dendro-peg parser baselines must stay at the committed zero-regression
     targets (DuckDB fidelity 0 mismatches; SQLite superset 4624/4624 + 7/7 +
     156/156 + cross-backend 0 mismatches).
-  * dendro-gate e2e corpus reports for SLT(Duck) fixtures must classify every
-    row with silent_loss == 0 (SQLite-compatible syntax goes through the same
-    SQL -> IR1 -> SQL' -> IR2 gate; DuckDB-only syntax is explicit unsupported
-    or a parser boundary, never silent loss).
+  * dendro-parse direct e2e corpus reports for SLT(Duck) fixtures must
+    classify every parser-accepted row in byte2byte mode with silent_loss == 0
+    and explicit_unsupported == 0 (the parser-rejected rows are explicit
+    parse_error).
 
 Usage:
-  python3 -I scripts/verify_e2e_slt_duck.py [--gate-reports DIR] [--out FILE]
+  python3 -I scripts/verify_e2e_slt_duck.py [--e2e-reports DIR] [--out FILE]
 
-Default gate reports dir: sibling `dendro-gate/reports/e2e` (or
-`dendro-db/dendro-gate/reports/e2e` when nested).  Writes
+Default e2e reports dir: sibling `dendro-parse/reports/e2e` (or
+`dendro-db/dendro-parse/reports/e2e` when nested).  Writes
 `reports/e2e_slt_duck.json` and exits nonzero on any regression.
 """
 
@@ -26,10 +26,10 @@ from pathlib import Path
 ROOT = Path(__file__).resolve().parent.parent
 
 
-def default_gate_reports() -> Path:
+def default_e2e_reports() -> Path:
     candidates = [
-        ROOT.parent / "dendro-gate" / "reports" / "e2e",
-        ROOT.parent / "dendro-db" / "dendro-gate" / "reports" / "e2e",
+        ROOT.parent / "dendro-parse" / "reports" / "e2e",
+        ROOT.parent / "dendro-db" / "dendro-parse" / "reports" / "e2e",
     ]
     for candidate in candidates:
         if (candidate / "slt_oracle.json").exists():
@@ -150,10 +150,14 @@ def check_e2e_reports(gate_dir: Path) -> dict:
             fail(f"{name}: missing required count field(s): {sorted(report)}")
         if silent_loss != 0:
             fail(f"{name}: silent_loss={silent_loss} (must be 0)")
-        if total != supported + unsupported + parse_error + silent_loss:
+        if unsupported != 0:
+            fail(f"{name}: explicit_unsupported={unsupported} (byte2byte expects 0)")
+        if report.get("strategy") != "byte2byte":
+            fail(f"{name}: expected byte2byte strategy, got {report.get('strategy')!r}")
+        if total != supported + parse_error:
             fail(f"{name}: row classification does not add up: {report}")
-        if emitted < supported or emitted > total:
-            fail(f"{name}: impossible emitted={emitted} (supported={supported}, total={total})")
+        if emitted != supported:
+            fail(f"{name}: emitted={emitted} != supported={supported}")
         summaries[name] = {
             "total": total,
             "supported": supported,
@@ -167,20 +171,21 @@ def check_e2e_reports(gate_dir: Path) -> dict:
 
 def main() -> None:
     parser = argparse.ArgumentParser()
-    parser.add_argument("--gate-reports", type=Path, default=default_gate_reports())
+    parser.add_argument("--e2e-reports", type=Path, default=default_e2e_reports())
     parser.add_argument("--out", type=Path, default=ROOT / "reports" / "e2e_slt_duck.json")
     args = parser.parse_args()
 
     reports_dir = ROOT / "reports"
     baselines = check_parser_baselines(reports_dir)
-    e2e = check_e2e_reports(args.gate_reports)
-    oracle = check_oracle_reports(args.gate_reports)
+    e2e = check_e2e_reports(args.e2e_reports)
+    oracle = check_oracle_reports(args.e2e_reports)
     out = {
         "generated_by": "scripts/verify_e2e_slt_duck.py",
         "criterion": (
             "dendro-peg parser baselines stay at zero regression; SLT(Duck) e2e "
-            "corpus rows are classified by the SQLite IR/emit gate with "
-            "silent_loss == 0 (DuckDB-only syntax explicit unsupported or parse boundary)."
+            "corpus rows are classified by the dendro-parse direct byte2byte gate "
+            "with silent_loss == 0 and explicit_unsupported == 0 (parser-rejected "
+            "rows are explicit parse_error)."
         ),
         "parser_baselines": baselines,
         "e2e_gate_reports": e2e,
@@ -188,12 +193,12 @@ def main() -> None:
         "bridge": {
             "parser_profiles": ["duckdb", "sqlite (superset)"],
             "recognition_source": "dendro-peg generated C++/Rust parsers",
-            "parse_tree_api": "parse_sql_tree / parse_sql_tree_sqlite (normalized SQL + tokens + PEG nodes/root)",
-            "ir_emit_pipeline": "dendro-parse DuckDB parse-tree bridge -> dendro-ir (std.* + duckdb.*) -> dendro-gate emit_ir",
+            "parse_tree_api": "parse_sql_tree / parse_sql_tree_bytes(sql, DialectProfile::DuckDb|Sqlite)",
+            "ir_emit_pipeline": "dendro-parse parse-tree bridge -> dendro-ir (std.* + duckdb.* + encoding_style) -> dendro-parse emit_ir",
             "slt_duck_mode": (
                 "SQLite-compatible syntax keeps semantic std.* lowering; DuckDB syntax lowers the generated "
-                "PEG parse tree into duckdb.rule/token/trivia/option IR and emits SQL structurally; "
-                "residual parser-boundary rows stay explicit parse_error, never silent loss"
+                "PEG parse tree into duckdb.rule/token/trivia/option IR; byte2byte preserves exact source bytes "
+                "via std.encoding_style chunks; parser-boundary rows stay explicit parse_error, never silent loss"
             ),
             "all_silent_loss_zero": all(r["silent_loss"] == 0 for r in e2e.values()),
             "all_oracle_cases_pass": all(r["failed"] == 0 for r in oracle.values()),

@@ -13,8 +13,10 @@ let tree = parse_sql_tree(sql, DialectProfile::Sqlite)?;   // SQLite superset
 
 `dendro-parse` 的 SLT(Duck) bridge 消费该 parse tree 降为统一 `dendro-ir`：
 SQLite 兼容 SQL 保留语义 `std.*` lowering；DuckDB 语法落 `duckdb.rule` /
-`duckdb.token` / `duckdb.option` / `duckdb.trivia` 方言节点，由 `dendro-gate`
-`emit_ir.rs` 按树/token 顺序结构化还原 SQL（不存原始 SQL 字符串）。vendor
+`duckdb.token` / `duckdb.option` / `duckdb.trivia` 方言节点；byte2byte e2e
+再通过 `std.encoding_style` 结构化 chunk 保留全部源字节，由 `dendro-parse`
+的 `emit_ir` 还原（不存 raw SQL 单串）。解析/lowering/emit 全部在
+`dendro-parse` 直连库，`dendro-gate` 仅处理有 wire 协议的 PG/MySQL。vendor
 grammar 未被修改，既有 accept/reject 行为与生成器字节门禁不变。
 
 ## 1. 解析器基线（零回归要求）
@@ -34,7 +36,7 @@ grammar 未被修改，既有 accept/reject 行为与生成器字节门禁不变
 `./scripts/regen.sh --check` 另行保证四个生成树（duckdb/sqlite × C++/Rust）
 字节级一致。
 
-## 2. SLT(Duck) e2e 分类（消费端 `dendro-gate/reports/e2e/`）
+## 2. SLT(Duck) e2e 分类（`dendro-parse/reports/e2e/`，byte2byte）
 
 | 报告 | total | supported | emitted | explicit_unsupported | parse_error | silent_loss |
 |---|---:|---:|---:|---:|---:|---:|
@@ -42,7 +44,8 @@ grammar 未被修改，既有 accept/reject 行为与生成器字节门禁不变
 | slt_duck_duckdb_smoke（duckdb profile） | 156 | 156 | 156 | 0 | 0 | 0 |
 | slt_duck_sqlite_superset_smoke（duckdb/sqlite bridge） | 45 | 45 | 45 | 0 | 0 | 0 |
 
-- `supported`：进入 IR 后 emit 出的 SQL 重解析并重降，忽略 span 逐项相等。
+- `supported`：byte2byte 发射 SQL 与原 SQL 逐字节相等，且重解析重降后 IR
+  （忽略 span）逐项相等；全部 parser-accepted 行 `explicit_unsupported=0`。
 - `slt_oracle` 的 47 条 `parse_error` 明确归类：约 11 条是 committed 快照源
   自身超长截断的 `INSERT/CREATE`；其余为 `CREATE/USE/MERGE/DROP BRANCH`、
   `DECLARE/CLOSE`、`GRANT/REVOKE`、`FOR SYSTEM_TIME AS OF`、`WITH MATERIALIZED`
@@ -56,15 +59,15 @@ grammar 未被修改，既有 accept/reject 行为与生成器字节门禁不变
 
 ## 3. 目标方言 oracle 语义验证
 
-`dendro-gate/scripts/oracle_semantics.py` 将 IR-emitted SQL 在真实目标 CLI 中
+`dendro-parse/scripts/oracle_semantics.py` 将 IR-emitted SQL 在真实目标 CLI 中
 与原始 SQL 对比执行结果（setup + query，stdout/退出码）：
 
 | 目标 | 语料 | 结果 |
 |---|---|---:|
-| DuckDB v2.0.1 CLI | `dendro-gate/tests/oracle/duckdb_semantics.json` | **16 / 16 passed** |
-| SQLite 3.50.4 CLI | `dendro-gate/tests/oracle/sqlite_semantics.json` | **5 / 5 passed** |
+| DuckDB v2.0.1 CLI | `dendro-parse/tests/oracle/duckdb_semantics.json` | **16 / 16 passed** |
+| SQLite 3.50.4 CLI | `dendro-parse/tests/oracle/sqlite_semantics.json` | **5 / 5 passed** |
 
-报告：`dendro-gate/reports/oracle/duckdb_semantics.json`、
+报告：`dendro-parse/reports/oracle/duckdb_semantics.json`、
 `sqlite_semantics.json`。`scripts/verify_e2e_slt_duck.py` 同时校验这些报告
 全通过。
 
@@ -80,5 +83,6 @@ python3 -I scripts/verify_sqlite_superset.py --jobs 12
 ```
 
 遗留边界：vendored DuckDB v2.0.1 grammar 之外的新 DuckDB 语法保持显式
-parse_error；PG/MySQL 的实时执行 oracle 未在本阶段接入（以既有 parser
-oracle/regress 对齐 + 结构 IR 等价为准）。
+parse_error（`slt_oracle` 47 条为截断快照或 dendro 扩展管理语法）；PG/MySQL
+的实时执行 oracle 未在本阶段接入（以既有 parser oracle/regress 对齐 +
+结构 IR 等价/目标 CLI oracle 为准）。

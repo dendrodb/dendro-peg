@@ -160,11 +160,11 @@ docs/, reports/                 ADR, architecture, SQLite superset notes, deviat
 The Rust parser exports `parse_sql_tree(sql, profile)` /
 `parse_sql_tree_bytes(sql, profile)` taking a `DialectProfile` enum
 (`DialectProfile::DuckDb` or `DialectProfile::Sqlite`) and returning
-`ParseTree { normalized_sql, tokens, nodes, root }`.  There are no separate
-per-profile tree functions.  `dendro-parse` consumes this tree for the
-SLT(Duck) DuckDB->IR lowering (`duckdb.*` dialect nodes, comments as
-structured trivia); the vendored grammar and accept/reject classification are
-unchanged.  See docs/SLT-DUCK-E2E.md.
+`ParseTree { normalized_sql, tokens, nodes, root }`.  `dendro-parse` consumes
+this tree for the SLT(Duck) DuckDB->IR lowering (`duckdb.*` dialect nodes +
+`std.encoding_style` byte2byte chunks); parsing/emit stay in `dendro-parse` and
+`dendro-gate` handles only wire dialects.  The vendored grammar and
+accept/reject classification are unchanged.  See docs/SLT-DUCK-E2E.md.
 
 ## Scope and non-goals
 

@@ -2,16 +2,16 @@
   "bridge": {
     "all_oracle_cases_pass": true,
     "all_silent_loss_zero": true,
-    "ir_emit_pipeline": "dendro-parse DuckDB parse-tree bridge -> dendro-ir (std.* + duckdb.*) -> dendro-gate emit_ir",
-    "parse_tree_api": "parse_sql_tree / parse_sql_tree_sqlite (normalized SQL + tokens + PEG nodes/root)",
+    "ir_emit_pipeline": "dendro-parse parse-tree bridge -> dendro-ir (std.* + duckdb.* + encoding_style) -> dendro-parse emit_ir",
+    "parse_tree_api": "parse_sql_tree / parse_sql_tree_bytes(sql, DialectProfile::DuckDb|Sqlite)",
     "parser_profiles": [
       "duckdb",
       "sqlite (superset)"
     ],
     "recognition_source": "dendro-peg generated C++/Rust parsers",
-    "slt_duck_mode": "SQLite-compatible syntax keeps semantic std.* lowering; DuckDB syntax lowers the generated PEG parse tree into duckdb.rule/token/trivia/option IR and emits SQL structurally; residual parser-boundary rows stay explicit parse_error, never silent loss"
+    "slt_duck_mode": "SQLite-compatible syntax keeps semantic std.* lowering; DuckDB syntax lowers the generated PEG parse tree into duckdb.rule/token/trivia/option IR; byte2byte preserves exact source bytes via std.encoding_style chunks; parser-boundary rows stay explicit parse_error, never silent loss"
   },
-  "criterion": "dendro-peg parser baselines stay at zero regression; SLT(Duck) e2e corpus rows are classified by the SQLite IR/emit gate with silent_loss == 0 (DuckDB-only syntax explicit unsupported or parse boundary).",
+  "criterion": "dendro-peg parser baselines stay at zero regression; SLT(Duck) e2e corpus rows are classified by the dendro-parse direct byte2byte gate with silent_loss == 0 and explicit_unsupported == 0 (parser-rejected rows are explicit parse_error).",
   "e2e_gate_reports": {
     "slt_duck_duckdb_smoke": {
       "emitted": 156,
